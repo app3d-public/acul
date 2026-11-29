@@ -1,7 +1,7 @@
+#include <acul/algorithm.hpp>
+#include <acul/utility.hpp>
 #include <acul/vector.hpp>
-#include <algorithm>
 #include <cassert>
-#include <numeric>
 
 void test_vector_basic()
 {
@@ -65,7 +65,7 @@ void test_vector_copy_move_assign()
     assert(v3[1] == 200);
 
     // Move
-    acul::vector<int> v4 = std::move(v1);
+    acul::vector<int> v4 = acul::move(v1);
     assert(v4.size() == 2);
     assert(v4[0] == 100);
     assert(v4[1] == 200);
@@ -73,7 +73,7 @@ void test_vector_copy_move_assign()
 
     // Assign move
     acul::vector<int> v5;
-    v5 = std::move(v2);
+    v5 = acul::move(v2);
     assert(v5.size() == 2);
     assert(v5[0] == 100);
     assert(v5[1] == 200);
@@ -154,21 +154,32 @@ void test_vector_assign()
 void test_vector_iterators()
 {
     acul::vector<int> v(5);
-    std::iota(v.begin(), v.end(), 10);
+    acul::iota(v.begin(), v.end(), 10);
 
     // Check construct
     acul::vector<int> b{v.begin(), v.end()};
 
-    assert(std::find(v.begin(), v.end(), 12) != v.end());
-    assert(std::find(v.begin(), v.end(), 999) == v.end());
+    assert(acul::find(v.begin(), v.end(), 12) != v.end());
+    assert(acul::find(v.begin(), v.end(), 999) == v.end());
 
-    auto it = std::find_if(v.begin(), v.end(), [](int x) { return x > 12; });
+    auto it = acul::find_if(v.begin(), v.end(), [](int x) { return x > 12; });
     assert(it != v.end());
     assert(*it == 13);
 }
 
 void test_vector()
 {
+    acul::vector<int> values{4, 7};
+    const auto capacity = values.capacity();
+    try
+    {
+        values.reserve(acul::mem_allocator<int>::max_size() + 1);
+        assert(false);
+    }
+    catch (const acul::bad_alloc &) {}
+    assert(values.capacity() == capacity && values.size() == 2 && values[1] == 7);
+    values.push_back(9);
+    assert(values.back() == 9);
     test_vector_basic();
     test_vector_resize_reserve();
     test_vector_copy_move_assign();

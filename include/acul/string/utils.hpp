@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstdarg>
-#include <cstdint>
 #include "../ctype.hpp"
 #include "../detail/isa/dispatch.hpp"
 #include "../fwd/string_view_pool.hpp"
@@ -42,7 +40,7 @@ namespace acul
     template <typename T>
     constexpr size_t num_to_strbuf_size()
     {
-        return std::numeric_limits<T>::digits10 + 2; // Numbers + -/+ + \0
+        return acul::numeric_limits<T>::digits10 + 2; // Numbers + -/+ + \0
     }
 
     ACUL_EXPORT int to_string(int value, char *buffer);
@@ -55,7 +53,7 @@ namespace acul
     ACUL_EXPORT int to_string(f64 value, char *buffer, size_t buffer_size, int precision);
 
     template <typename T>
-    inline auto to_string(T value) -> std::enable_if_t<std::is_integral_v<T>, acul::string>
+    inline auto to_string(T value) -> acul::enable_if_t<acul::is_integral_v<T>, acul::string>
     {
         char buffer[num_to_strbuf_size<T>()];
         int len = to_string(value, buffer);
@@ -63,7 +61,7 @@ namespace acul
     }
 
     template <typename T>
-    inline auto to_u16string(T value) -> std::enable_if_t<std::is_integral_v<T>, acul::u16string>
+    inline auto to_u16string(T value) -> acul::enable_if_t<acul::is_integral_v<T>, acul::u16string>
     {
         string str = to_string(value);
         return utf8_to_utf16(str);
@@ -115,12 +113,15 @@ namespace acul
      **/
     ACUL_EXPORT bool stof(const char *&str, f32 &value);
 
+    /// Parses a double in [str, end) and advances str on success.
+    ACUL_EXPORT bool stod(const char *&str, const char *end, f64 &value);
+
     /// Removes control whitespace characters (\f, \n, \r, \t, \v) from the input string,
     /// trims leading and trailing spaces, and optionally truncates the result to `max` length.
     /// Internal spaces (' ') are preserved.
     /// Example:
     ///   strip_controls("   hello  \t\r world \n\t") -> "hello   world"
-    ACUL_EXPORT string strip_controls(const string &input_str, size_t max = std::numeric_limits<size_t>::max());
+    ACUL_EXPORT string strip_controls(const string &input_str, size_t max = acul::numeric_limits<size_t>::max());
 
     /// Reads the next word (sequence of non-space characters) from a C-string,
     /// skipping leading spaces. Advances the input pointer to the end of the word.
@@ -202,7 +203,7 @@ namespace acul
     }
 
     /// Replaces all occurrences of `old_char` in the given string with `new_char`.
-    template <typename S, typename = std::enable_if_t<is_string_like_v<char, S>>>
+    template <typename S, typename = acul::enable_if_t<is_string_like_v<char, S>>>
     inline string replace(const S &str, char old_char, char new_char)
     {
         return replace(str.data(), str.size(), old_char, new_char);
@@ -234,7 +235,7 @@ namespace acul
     /// Leading spaces are preserved.
     /// Example:
     ///   trim_end("   hello   ") -> "   hello"
-    template <typename S, typename = std::enable_if_t<is_string_like_v<char, S>>>
+    template <typename S, typename = acul::enable_if_t<is_string_like_v<char, S>>>
     inline string trim_end(const S &s)
     {
         return trim_end(s.data(), s.size());

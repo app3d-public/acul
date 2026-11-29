@@ -1,9 +1,10 @@
 #pragma once
 
+#include <acul/cstddef.hpp>
 #include <cassert>
-#include <type_traits>
-#include <utility>
 #include "../fwd/functional.hpp"
+#include "../type_traits.hpp"
+#include "../utility.hpp"
 
 namespace acul
 {
@@ -41,10 +42,13 @@ namespace acul
             static const vtable_t vt{// invoke
                                      [](void *s, A &&...a) -> R {
                                          auto &f = *reinterpret_cast<Fn *>(s);
-                                         if constexpr (std::is_void_v<R>) { f(std::forward<A>(a)...); }
+                                         if constexpr (is_void_v<R>)
+                                         {
+                                             f(acul::forward<A>(a)...);
+                                         }
                                          else
                                          {
-                                             return f(std::forward<A>(a)...);
+                                             return f(acul::forward<A>(a)...);
                                          }
                                      },
                                      // destroy
@@ -52,7 +56,7 @@ namespace acul
                                      // move
                                      [](void *dst, void *src) {
                                          Alloc<Fn>::construct(reinterpret_cast<Fn *>(dst),
-                                                              std::move(*reinterpret_cast<Fn *>(src)));
+                                                              acul::move(*reinterpret_cast<Fn *>(src)));
                                          reinterpret_cast<Fn *>(src)->~Fn();
                                      }};
             return &vt;
@@ -64,12 +68,12 @@ namespace acul
             static const vtable_t vt{// invoke (storage contains Fn*)
                                      [](void *s, A &&...a) -> R {
                                          Fn *p = as_ptr<Fn>(s);
-                                         return (*p)(std::forward<A>(a)...);
+                                         return (*p)(acul::forward<A>(a)...);
                                      },
                                      // destroy
                                      [](void *s) {
                                          Fn *p = as_ptr<Fn>(s);
-                                         if constexpr (!std::is_trivially_destructible_v<Fn>) Alloc<Fn>::destroy(p);
+                                         if constexpr (!is_trivially_destructible_v<Fn>) Alloc<Fn>::destroy(p);
                                          Alloc<Fn>::deallocate(p);
                                          as_ptr<Fn>(s) = nullptr;
                                      },
@@ -84,22 +88,22 @@ namespace acul
         template <class F>
         void set(F &&f)
         {
-            using Fn = std::decay_t<F>;
+            using Fn = decay_t<F>;
             reset();
 
-            if constexpr (std::is_pointer_v<Fn> && std::is_function_v<std::remove_pointer_t<Fn>>)
+            if constexpr (is_pointer_v<Fn> && is_function_v<remove_pointer_t<Fn>>)
                 if (!f) return;
 
             if constexpr (sizeof(Fn) <= S && alignof(Fn) <= storage_align)
             {
-                Alloc<Fn>::construct(reinterpret_cast<Fn *>(_storage), std::forward<F>(f));
+                Alloc<Fn>::construct(reinterpret_cast<Fn *>(_storage), acul::forward<F>(f));
                 _vt = vt_inplace<Fn>();
             }
             else
             {
                 static_assert(S >= sizeof(void *), "SBO too small for heap fallback (must fit a pointer)");
                 Fn *p = Alloc<Fn>::allocate(1);
-                Alloc<Fn>::construct(p, std::forward<F>(f));
+                Alloc<Fn>::construct(p, acul::forward<F>(f));
                 as_ptr<Fn>(_storage) = p;
                 _vt = vt_heap<Fn>();
             }
@@ -117,7 +121,7 @@ namespace acul
         using result_type = R;
 
         unique_function() noexcept = default;
-        unique_function(std::nullptr_t) noexcept {}
+        unique_function(nullptr_t) noexcept {}
 
         ~unique_function() { reset(); }
 
@@ -135,20 +139,20 @@ namespace acul
         unique_function(const unique_function &) = delete;
         unique_function &operator=(const unique_function &) = delete;
 
-        template <class F, class = std::enable_if_t<!std::is_same_v<std::decay_t<F>, unique_function>>>
+        template <class F, class = enable_if_t<!is_same_v<decay_t<F>, unique_function>>>
         unique_function(F &&f)
         {
-            set(std::forward<F>(f));
+            set(acul::forward<F>(f));
         }
 
-        template <class F, class = std::enable_if_t<!std::is_same_v<std::decay_t<F>, unique_function>>>
+        template <class F, class = enable_if_t<!is_same_v<decay_t<F>, unique_function>>>
         unique_function &operator=(F &&f)
         {
-            set(std::forward<F>(f));
+            set(acul::forward<F>(f));
             return *this;
         }
 
-        unique_function &operator=(std::nullptr_t) noexcept
+        unique_function &operator=(nullptr_t) noexcept
         {
             reset();
             return *this;
@@ -157,7 +161,7 @@ namespace acul
         R operator()(A... args) const
         {
             assert(_vt);
-            return _vt->invoke((void *)_storage, std::forward<A>(args)...);
+            return _vt->invoke((void *)_storage, acul::forward<A>(args)...);
         }
         explicit operator bool() const noexcept { return _vt != nullptr; }
 
@@ -170,9 +174,9 @@ namespace acul
         void swap(unique_function &other) noexcept
         {
             if (this == &other) return;
-            unique_function tmp(std::move(other));
-            other = std::move(*this);
-            *this = std::move(tmp);
+            unique_function tmp(acul::move(other));
+            other = acul::move(*this);
+            *this = acul::move(tmp);
         }
     };
 } // namespace acul

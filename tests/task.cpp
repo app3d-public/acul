@@ -1,37 +1,40 @@
+#include <acul/future.hpp>
+#include <acul/thread.hpp>
+#include <acul/time.hpp>
+#include <acul/utility.hpp>
 #include <acul/task.hpp>
 #include <cassert>
-#include <future>
 
 namespace
 {
-    bool wait_count(const std::atomic<int> &count, int expected)
+    bool wait_count(const acul::atomic<int> &count, int expected)
     {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (count.load() < expected && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::yield();
+        const auto deadline = acul::chrono::steady_clock::now() + acul::chrono::seconds(5);
+        while (count.load() < expected && acul::chrono::steady_clock::now() < deadline)
+            acul::this_thread::yield();
         return count.load() >= expected;
     }
 
     struct CountingService : acul::task::service_base
     {
-        std::atomic<int> &count;
+        acul::atomic<int> &count;
         bool called = false;
-        explicit CountingService(std::atomic<int> &count) : count(count) {}
-        std::chrono::steady_clock::time_point dispatch() override
+        explicit CountingService(acul::atomic<int> &count) : count(count) {}
+        acul::chrono::steady_clock::time_point dispatch() override
         {
             if (!called) { called = true; ++count; }
-            return std::chrono::steady_clock::time_point::max();
+            return acul::chrono::steady_clock::time_point::max();
         }
         void await(bool = false) override {}
     };
 
     struct BlockingService : CountingService
     {
-        std::promise<void> &entered;
-        std::shared_future<void> resume;
-        BlockingService(std::atomic<int> &count, std::promise<void> &entered, std::shared_future<void> resume)
+        acul::promise<void> &entered;
+        acul::shared_future<void> resume;
+        BlockingService(acul::atomic<int> &count, acul::promise<void> &entered, acul::shared_future<void> resume)
             : CountingService(count), entered(entered), resume(resume) {}
-        std::chrono::steady_clock::time_point dispatch() override
+        acul::chrono::steady_clock::time_point dispatch() override
         {
             if (!called) { entered.set_value(); resume.wait(); }
             return CountingService::dispatch();
@@ -41,18 +44,18 @@ namespace
     struct NotifyingService : CountingService
     {
         using CountingService::CountingService;
-        std::chrono::steady_clock::time_point dispatch() override
+        acul::chrono::steady_clock::time_point dispatch() override
         {
             if (++count == 1) notify();
-            return std::chrono::steady_clock::time_point::max();
+            return acul::chrono::steady_clock::time_point::max();
         }
     };
 }
 
 void test_service_registration_during_dispatch()
 {
-    std::atomic<int> count{0};
-    std::promise<void> entered, resume;
+    acul::atomic<int> count{0};
+    acul::promise<void> entered, resume;
     acul::task::service_dispatch sd;
     sd.register_service(acul::alloc<BlockingService>(count, entered, resume.get_future().share()));
     sd.register_service(acul::alloc<CountingService>(count));
@@ -66,7 +69,7 @@ void test_service_registration_during_dispatch()
 
 void test_service_notification_during_dispatch()
 {
-    std::atomic<int> count{0};
+    acul::atomic<int> count{0};
     acul::task::service_dispatch sd;
     sd.register_service(acul::alloc<NotifyingService>(count));
     sd.run();
@@ -97,7 +100,7 @@ void test_task_void()
 template <typename U, typename... Args>
 static inline void construct(U *p, Args &&...args)
 {
-    ::new ((void *)p) U(std::forward<Args>(args)...);
+    ::new ((void *)p) U(acul::forward<Args>(args)...);
 }
 
 void test_thread_dispatch_simple()
@@ -112,6 +115,23 @@ void test_thread_dispatch_simple()
     assert(t1->get() == 123);
     assert(t2->get() == 456);
     dispatcher.await(true);
+}
+
+void test_dispatch_releases_last_owner()
+{
+    acul::task::thread_dispatch dispatcher;
+    acul::promise<void> resume;
+    bool ran = false;
+    auto handle = dispatcher.dispatch([gate = resume.get_future(), &ran] {
+        gate.wait();
+        ran = true;
+    });
+    acul::atomic_weak_ptr<acul::task::task<void>> observer(handle);
+    handle.reset();
+    assert(!observer.expired());
+    resume.set_value();
+    dispatcher.await();
+    assert(ran && observer.expired());
 }
 
 void test_thread_dispatch_void()
@@ -138,9 +158,9 @@ void test_shedule_service()
     bool first = false;
     bool second = false;
 
-    auto now = std::chrono::steady_clock::now();
+    auto now = acul::chrono::steady_clock::now();
     scheduler->add_task([&] { first = true; }, now);
-    scheduler->add_task([&] { second = true; }, now + std::chrono::milliseconds(10));
+    scheduler->add_task([&] { second = true; }, now + acul::chrono::milliseconds(10));
 
     scheduler->await(false);
 
@@ -158,9 +178,9 @@ void test_shedule_service_order()
 
     acul::vector<int> result;
 
-    auto now = std::chrono::steady_clock::now();
+    auto now = acul::chrono::steady_clock::now();
 
-    scheduler->add_task([&] { result.push_back(1); }, now + std::chrono::milliseconds(10));
+    scheduler->add_task([&] { result.push_back(1); }, now + acul::chrono::milliseconds(10));
     scheduler->add_task([&] { result.push_back(2); }, now);
 
     scheduler->await(false);
@@ -177,6 +197,7 @@ void test_task()
     test_task_simple();
     test_task_void();
     test_thread_dispatch_simple();
+    test_dispatch_releases_last_owner();
     test_thread_dispatch_void();
     test_shedule_service();
     test_shedule_service_order();

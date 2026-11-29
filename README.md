@@ -1,67 +1,34 @@
 # App3D Core Utils Library
 
-**Acul** is the foundational runtime library of the App3D project.
-It provides a set of utilities, core subsystems, and selective replacements for areas where standard solutions are insufficient for the performance, integration, or control requirements of the App3D ecosystem.
-It serves as the runtime backbone for App3D modules and tools.
+**Acul** is the C++ foundation library providing a unified API for containers, memory management, strings, algorithms, concurrency, and other core runtime facilities.
+The library combines custom implementations, standard library facilities, and third-party components behind a consistent public API. It is designed to provide control over performance, memory management, and implementation choices while maintaining a stable and coherent interface.
 
-The library does not attempt to reimplement the standard library wholesale.
-Only components that exhibit practical limitations in real-world usage are reimplemented.
-Everything else is expected to be used as-is from the surrounding ecosystem.
+Acul does not attempt to reimplement the C++ standard library wholesale. Existing implementations are reused where they meet the library's requirements. Custom implementations are introduced where performance, memory management, integration, or architectural considerations justify them.
 
-## Major Components
+Rather than mirroring the standard library, Acul defines its own canonical API. Standard library facilities are selectively exposed where they align with the library's design principles.
+
+## Behavioral Differences
+
+While Acul follows familiar C++ conventions, some components intentionally differ from their standard library counterparts.
 
 ### Strings
-- Custom string type based on the SSO-23 model (small-string optimization).  
-- One bit of the size field is reserved to mark `.rodata` mode:  
-  in this mode the string directly references string literals from the read-only segment instead of copying them to stack or heap.  
-- Utilities are provided for working with strings (views, pools, in-memory string streams).
+
+Acul strings support a read-only storage mode that allows them to reference string literals directly without copying their contents.
 
 > [!WARNING]
-> Construction directly from `char[]` temporarily buffers is undefined behavior – use `(const char*)buf` to force a heap/SSO copy.
+> Constructing a string directly from a temporary or mutable `char[]` buffer may result in undefined behavior if the referenced storage becomes invalid. Use an explicit `const char*` cast to force an owning copy.
 
 ### Exceptions
-- Exception system with captured stack trace on throw.
+
+Acul exceptions capture the stack trace at the point of throwing, before stack unwinding occurs.
+The exception subsystem provides APIs for both local and remote stack trace capture.
 
 > [!NOTE]
-> On Linux, remote stack capture requires enabling `ptrace` API to allow tracing the process.
+> On Linux, remote stack trace capture requires appropriate `ptrace` permissions.
 
-### Hash Maps / Sets
-- Hash containers in `acul` are designed with a focus on fast `emplace` operations and efficient miss lookups.
-- Two families are provided:
-  - `acul::hashmap` / `acul::hashset`: chain-based implementation, well-suited for small tables.  
-  - `acul::hl_hashmap` / `acul::hl_hashset`: an open-addressed hash table optimized for large datasets, featuring ISA-specific hardware acceleration
+### Allocators
 
-### Smart Pointers
-- Custom `shared_ptr`, `weak_ptr`, and `unique_ptr`.  
-- Optimized for single-threaded performance.
-
-> [!WARNING]
-> Acul smart pointers are not thread-safe.
-
-### Buffer Containers
-- Custom `vector`, `list`, `forward_list`  
-- Designed for integration with App3D’s memory model.
-
-> [!NOTE]
-> Acul containers are not compatible with std allocators.
-
-### Memory
-- Memory utilities and allocation adapters.
-
-### Concurrency & Utilities
-- Task management subsystem.
-- Task sheduler subsystem.
-- Logging subsystem.
-- Deferred destruction queue.
-- Atomic/Futex based synchronization `shared_mutex` implementation.
-- Locale-related helpers.
-
-### IO
-- Basic file utilities for cross-platform file operations.  
-
-#### Paths
-- Unified path abstraction for both local and virtual schemes.  
-- Internally all paths are stored as UTF-8, independent of host OS encoding.
+Custom Acul containers use their own allocator interface and are not compatible with the standard C++ allocator model.
 
 ## Building
 

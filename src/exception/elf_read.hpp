@@ -1,10 +1,9 @@
 #pragma once
+#include <acul/algorithm.hpp>
 #include <acul/map.hpp>
 #include <acul/pair.hpp>
-#include <acul/range.hpp>
 #include <acul/string/string.hpp>
 #include <acul/vector.hpp>
-#include <algorithm>
 #include <elf.h>
 
 namespace acul
@@ -21,9 +20,9 @@ namespace acul
 
     inline exec_table::const_iterator get_module_by_table(uintptr_t ip, const exec_table &table)
     {
-        return std::find_if(table.begin(), table.end(), [ip](const exec_module &module) {
-            return std::any_of(module.ranges.begin(), module.ranges.end(),
-                               [ip](const range<uintptr_t> &r) { return ip >= r.begin && ip < r.end; });
+        return acul::find_if(table.begin(), table.end(), [ip](const exec_module &module) {
+            return acul::any_of(module.ranges.begin(), module.ranges.end(),
+                                [ip](const range<uintptr_t> &r) { return ip >= r.begin && ip < r.end; });
         });
     }
 

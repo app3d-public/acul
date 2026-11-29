@@ -1,12 +1,11 @@
+#include <acul/time.hpp>
+#include <acul/utility.hpp>
 #include <benchmark/benchmark.h>
-
 #include <cfloat>
 #include <chrono>
 #include <memory>
 #include <string>
-#include <type_traits>
-#include <utility>
-#include <acul/memory/smart_ptr.hpp>
+#include <acul/memory/shared_ptr.hpp>
 #include <acul/string/string.hpp>
 #include <acul/vector.hpp>
 
@@ -42,12 +41,12 @@ struct NonTriv
                 do {                                                                                         \
                     state.PauseTiming();                                                                     \
                     {SETUP_BLOCK} state.ResumeTiming();                                                      \
-                    auto t0 = std::chrono::high_resolution_clock::now();                                     \
+                    auto t0 = acul::chrono::high_resolution_clock::now();                                     \
                     {                                                                                        \
                         BODY_BLOCK                                                                           \
                     }                                                                                        \
-                    auto t1 = std::chrono::high_resolution_clock::now();                                     \
-                    double dt = std::chrono::duration<double>(t1 - t0).count();                              \
+                    auto t1 = acul::chrono::high_resolution_clock::now();                                     \
+                    double dt = acul::chrono::duration<double>(t1 - t0).count();                              \
                     acc_dt += dt;                                                                            \
                     acc_ops += (ops_per_iter);                                                               \
                 } while (acc_dt < target_s);                                                                 \
@@ -68,26 +67,21 @@ struct NonTriv
 #endif
 
 template <class>
-struct is_std_shared_ptr : std::false_type
+struct is_std_shared_ptr : acul::false_type
 {
 };
 template <class T>
-struct is_std_shared_ptr<std::shared_ptr<T>> : std::true_type
+struct is_std_shared_ptr<std::shared_ptr<T>> : acul::true_type
 {
 };
 
-namespace acul
-{
-    template <typename T, typename Allocator>
-    class shared_ptr;
-}
 
 template <class>
-struct is_acul_shared_ptr : std::false_type
+struct is_acul_shared_ptr : acul::false_type
 {
 };
 template <class T, class Alloc>
-struct is_acul_shared_ptr<acul::shared_ptr<T, Alloc>> : std::true_type
+struct is_acul_shared_ptr<acul::shared_ptr<T, Alloc>> : acul::true_type
 {
 };
 
@@ -105,20 +99,20 @@ struct pointee<acul::shared_ptr<T, Alloc>>
 };
 
 template <class Ptr>
-using pointee_t = typename pointee<std::decay_t<Ptr>>::type;
+using pointee_t = typename pointee<acul::decay_t<Ptr>>::type;
 
 template <class T>
-struct dependent_false : std::false_type
+struct dependent_false : acul::false_type
 {
 };
 
 template <class Ptr, class... Args>
 Ptr make_shared_for_ptr(Args &&...args)
 {
-    using P = std::decay_t<Ptr>;
+    using P = acul::decay_t<Ptr>;
     using T = pointee_t<P>;
-    if constexpr (is_std_shared_ptr<P>::value) { return std::make_shared<T>(std::forward<Args>(args)...); }
-    else if constexpr (is_acul_shared_ptr<P>::value) { return acul::make_shared<T>(std::forward<Args>(args)...); }
+    if constexpr (is_std_shared_ptr<P>::value) { return std::make_shared<T>(acul::forward<Args>(args)...); }
+    else if constexpr (is_acul_shared_ptr<P>::value) { return acul::make_shared<T>(acul::forward<Args>(args)...); }
     else { static_assert(dependent_false<P>::value, "Ptr must be std::shared_ptr<T> or acul::shared_ptr<T, Alloc>"); }
 }
 
@@ -126,21 +120,21 @@ Ptr make_shared_for_ptr(Args &&...args)
 template <class Container, class... Args>
 void emplace_shared(Container &c, Args &&...args)
 {
-    using Ptr = std::decay_t<typename Container::value_type>;
+    using Ptr = acul::decay_t<typename Container::value_type>;
     static_assert(is_std_shared_ptr<Ptr>::value || is_acul_shared_ptr<Ptr>::value,
                   "Container::value_type must be std::shared_ptr<T> or acul::shared_ptr<T, Alloc>");
-    auto p = make_shared_for_ptr<Ptr>(std::forward<Args>(args)...);
-    c.emplace_back(std::move(p));
+    auto p = make_shared_for_ptr<Ptr>(acul::forward<Args>(args)...);
+    c.emplace_back(acul::move(p));
 }
 
 
 template <class Ptr, class... Args>
 void make_into(Ptr &out, Args &&...args)
 {
-    using P = std::decay_t<Ptr>;
+    using P = acul::decay_t<Ptr>;
     static_assert(is_std_shared_ptr<P>::value || is_acul_shared_ptr<P>::value,
                   "Ptr must be std::shared_ptr<T> or acul::shared_ptr<T, Alloc>");
-    out = make_shared_for_ptr<P>(std::forward<Args>(args)...);
+    out = make_shared_for_ptr<P>(acul::forward<Args>(args)...);
 }
 
 template <class T>
@@ -155,14 +149,14 @@ using AculWP = acul::weak_ptr<T>;
 template <class T>
 static const char *type_name()
 {
-    if constexpr (std::is_same_v<T, uint64_t>) return "uint64_t (trivial)";
-    if constexpr (std::is_same_v<T, NonTriv>) return "NonTriv (non-trivial)";
+    if constexpr (acul::is_same_v<T, uint64_t>) return "uint64_t (trivial)";
+    if constexpr (acul::is_same_v<T, NonTriv>) return "NonTriv (non-trivial)";
     return "T";
 }
 template <template <class> class SP, class T>
 static const char *sp_name()
 {
-    if constexpr (std::is_same_v<SP<T>, AculSP<T>>)
+    if constexpr (acul::is_same_v<SP<T>, AculSP<T>>)
         return "acul::shared_ptr";
     else
         return "std::shared_ptr";
@@ -170,7 +164,7 @@ static const char *sp_name()
 template <template <class> class WP, class T>
 static const char *wp_name()
 {
-    if constexpr (std::is_same_v<WP<T>, AculWP<T>>)
+    if constexpr (acul::is_same_v<WP<T>, AculWP<T>>)
         return "acul::weak_ptr";
     else
         return "std::weak_ptr";
@@ -183,7 +177,7 @@ template <template <class> class SP, class T>
 static void BM_sp_make_reset(benchmark::State &state)
 {
     using SPT = SP<T>;
-    constexpr bool kIsU64 = std::is_same_v<T, uint64_t>;
+    constexpr bool kIsU64 = acul::is_same_v<T, uint64_t>;
     const size_t N = size_t(state.range(0));
     const size_t OPS = N, BYTES = sizeof(T);
 
@@ -209,7 +203,7 @@ template <template <class> class SP, class T>
 static void BM_sp_copy(benchmark::State &state)
 {
     using SPT = SP<T>;
-    constexpr bool kIsU64 = std::is_same_v<T, uint64_t>;
+    constexpr bool kIsU64 = acul::is_same_v<T, uint64_t>;
     const size_t N = size_t(state.range(0));
     const size_t OPS = N, BYTES = sizeof(T);
 
@@ -245,7 +239,7 @@ template <template <class> class SP, class T>
 static void BM_sp_move(benchmark::State &state)
 {
     using SPT = SP<T>;
-    constexpr bool kIsU64 = std::is_same_v<T, uint64_t>;
+    constexpr bool kIsU64 = acul::is_same_v<T, uint64_t>;
     const size_t N = size_t(state.range(0));
     const size_t OPS = N, BYTES = sizeof(T);
 
@@ -263,7 +257,7 @@ static void BM_sp_move(benchmark::State &state)
                       }
                       acul::vector<SPT> dst;
                       dst.reserve(N);
-                      for (size_t i = 0; i < N; ++i) dst.emplace_back(std::move(src[i]));
+                      for (size_t i = 0; i < N; ++i) dst.emplace_back(acul::move(src[i]));
                       benchmark::DoNotOptimize(dst.data());
                       benchmark::ClobberMemory();
                   }()););
@@ -275,7 +269,7 @@ static void BM_wp_lock_hit(benchmark::State &state)
 {
     using SPT = SP<T>;
     using WPT = WP<T>;
-    constexpr bool kIsU64 = std::is_same_v<T, uint64_t>;
+    constexpr bool kIsU64 = acul::is_same_v<T, uint64_t>;
     const size_t N = size_t(state.range(0));
     const size_t OPS = N, BYTES = sizeof(T);
 
@@ -312,7 +306,7 @@ template <template<class> class SP, template<class> class WP, class T>
 static void BM_wp_lock_miss(benchmark::State& state) {
     using SPT = SP<T>;
     using WPT = WP<T>;
-    constexpr bool kIsU64 = std::is_same_v<T, uint64_t>;
+    constexpr bool kIsU64 = acul::is_same_v<T, uint64_t>;
     const size_t N   = size_t(state.range(0));
     const size_t OPS = N, BYTES = sizeof(T);
 
@@ -361,7 +355,7 @@ template <template <class> class SP, class T>
 static void BM_sp_deref(benchmark::State &state)
 {
     using SPT = SP<T>;
-    constexpr bool kIsU64 = std::is_same_v<T, uint64_t>;
+    constexpr bool kIsU64 = acul::is_same_v<T, uint64_t>;
     const size_t N = size_t(state.range(0));
     const size_t OPS = N, BYTES = sizeof(T);
 

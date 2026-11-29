@@ -1,5 +1,5 @@
 #include <acul/string/detail/string_hash.hpp>
-#include <utility>
+#include <acul/utility.hpp>
 
 namespace acul::detail
 {
@@ -85,7 +85,7 @@ namespace acul::detail
             z = ror64(z + w.first, 33) * ACUL_CITYHASH_K1;
             v = weak_hash32_with_seeds(s, v.second * ACUL_CITYHASH_K1, x + w.first);
             w = weak_hash32_with_seeds(s + 32, z + w.second, y + load_u64u_le(s + 16));
-            std::swap(z, x);
+            acul::swap(z, x);
             s += 64;
             len -= 64;
         } while (len != 0);

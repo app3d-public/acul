@@ -1,0 +1,51 @@
+#pragma once
+
+#include <cmath>
+
+namespace acul::math
+{
+    using std::llround;
+    using std::hypot;
+    using std::remainder;
+    using std::signbit;
+    using std::abs;
+    using std::atan2;
+    using std::ceil;
+    using std::floor;
+    using std::fmod;
+    using std::isfinite;
+    using std::lround;
+    using std::round;
+    using std::sqrt;
+    using std::tan;
+    using std::acos;
+    using std::acosh;
+    using std::asin;
+    using std::asinh;
+    using std::atan;
+    using std::atanh;
+    using std::cbrt;
+    using std::cos;
+    using std::cosh;
+    using std::exp;
+    using std::exp2;
+    using std::expm1;
+    using std::fabs;
+    using std::fma;
+    using std::frexp;
+    using std::isinf;
+    using std::isnan;
+    using std::ldexp;
+    using std::lgamma;
+    using std::log;
+    using std::log10;
+    using std::log1p;
+    using std::log2;
+    using std::modf;
+    using std::pow;
+    using std::sin;
+    using std::sinh;
+    using std::tanh;
+    using std::tgamma;
+    using std::trunc;
+} // namespace acul::math

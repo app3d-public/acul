@@ -4,7 +4,6 @@
 #include "../fwd/string.hpp"
 #include "../string/refstring.hpp"
 
-
 #ifdef _WIN32
     #include <windows.h>
 #else
@@ -47,7 +46,9 @@ namespace acul
 
     ACUL_EXPORT void capture_stack_trace(except_info &except_info);
 
-    class exception : public std::exception
+    using std_exception = std::exception;
+
+    class exception : public acul::std_exception
     {
     public:
         struct except_info except_info;

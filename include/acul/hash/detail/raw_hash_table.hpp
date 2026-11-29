@@ -2,12 +2,10 @@
 
 #include <acul/compile_attributes.h>
 #include <cassert>
-#include <cstddef>
-#include <cstring>
-#include <iterator>
-#include <optional>
 #include "../../exception/exception.hpp"
+#include "../../iterator.hpp"
 #include "../../memory/alloc.hpp"
+#include "../../optional.hpp"
 #include "../../pair.hpp"
 
 #define AHM_INACTIVE 0xFFFFFFFFu
@@ -20,7 +18,7 @@
 
 namespace acul::detail
 {
-    template <typename Allocator, typename Traits>
+    template <typename Alloc, typename Traits>
     class raw_hashtable
     {
     public:
@@ -30,11 +28,11 @@ namespace acul::detail
         using mapped_type = typename Traits::mapped_type;
         using reference = value_type &;
         using const_reference = const value_type &;
-        using allocator_type = Allocator;
+        using allocator_type = Alloc;
         using pointer = value_type *;
         using const_pointer = const value_type *;
-        using raw_pointer = typename Allocator::pointer;
-        using difference_type = std::ptrdiff_t;
+        using raw_pointer = typename Alloc::pointer;
+        using difference_type = ptrdiff_t;
         using hasher = typename Traits::hasher;
         using key_equal = typename Traits::key_equal;
 
@@ -42,9 +40,9 @@ namespace acul::detail
         class basic_iterator
         {
         public:
-            using iterator_category = std::forward_iterator_tag;
+            using iterator_category = forward_iterator_tag;
             using value_type = typename raw_hashtable::value_type;
-            using difference_type = std::ptrdiff_t;
+            using difference_type = ptrdiff_t;
             using pointer = value_ret_t *;
             using reference = value_ret_t &;
 
@@ -140,7 +138,7 @@ namespace acul::detail
                 if (_values)
                 {
                     clear();
-                    Allocator::deallocate((raw_pointer)_values);
+                    Alloc::deallocate((raw_pointer)_values);
                 }
                 _values = nullptr;
                 _next = nullptr;
@@ -159,7 +157,7 @@ namespace acul::detail
             if (_values)
             {
                 clear();
-                Allocator::deallocate((raw_pointer)_values);
+                Alloc::deallocate((raw_pointer)_values);
             }
             _values = rhs._values;
             _next = rhs._next;
@@ -174,7 +172,7 @@ namespace acul::detail
             return *this;
         }
 
-        raw_hashtable(std::initializer_list<value_type> ilist)
+        raw_hashtable(acul::initializer_list<value_type> ilist)
             : _values(nullptr), _next(nullptr), _mask(0), _num_buckets(0), _num_filled(0), _last(0)
         {
             reserve((size_type)ilist.size());
@@ -185,11 +183,11 @@ namespace acul::detail
         raw_hashtable(InputIt first, InputIt last, size_type bucket_count = 8)
             : _values(nullptr), _next(nullptr), _mask(0), _num_buckets(0), _num_filled(0), _last(0)
         {
-            using Cat = typename std::iterator_traits<InputIt>::iterator_category;
+            using Cat = typename iterator_traits<InputIt>::iterator_category;
 
-            if constexpr (std::is_base_of_v<std::forward_iterator_tag, Cat>)
+            if constexpr (is_base_of_v<forward_iterator_tag, Cat>)
             {
-                const size_type n = (size_type)std::distance(first, last);
+                const size_type n = (size_type)acul::distance(first, last);
                 reserve(n > bucket_count ? n : bucket_count);
             }
             else reserve(bucket_count);
@@ -200,11 +198,11 @@ namespace acul::detail
         ~raw_hashtable()
         {
             if (!_values) return;
-            if constexpr (!std::is_trivially_destructible_v<value_type>)
+            if constexpr (!is_trivially_destructible_v<value_type>)
                 for (size_type i = 0; i < _num_buckets; ++i)
                     if (_next[i] != AHM_INACTIVE) _values[i].~value_type();
 
-            Allocator::deallocate((raw_pointer)_values);
+            Alloc::deallocate((raw_pointer)_values);
             _values = nullptr;
             _next = nullptr;
             _num_buckets = _mask = _num_filled = 0;
@@ -213,11 +211,11 @@ namespace acul::detail
 
         bool empty() const noexcept { return _num_filled == 0; }
         size_type size() const noexcept { return _num_filled; }
-        size_type max_size() const noexcept { return std::numeric_limits<size_type>::max() / sizeof(value_type); }
+        size_type max_size() const noexcept { return acul::numeric_limits<size_type>::max() / sizeof(value_type); }
         size_type bucket_count() const noexcept { return _num_buckets; }
         size_type max_bucket_count() const noexcept
         {
-            return std::numeric_limits<size_type>::max() / sizeof(value_type);
+            return acul::numeric_limits<size_type>::max() / sizeof(value_type);
         }
         size_type bucket_size(size_type n) const noexcept
         {
@@ -262,10 +260,10 @@ namespace acul::detail
             const size_t bytes_next = size_t(new_b) * sizeof(uint32_t);
             const size_t total = bytes_values + bytes_next;
 
-            auto *base = Allocator::allocate(total);
+            auto *base = Alloc::allocate(total);
             auto *npairs = reinterpret_cast<value_type *>(base);
             auto *nnext = reinterpret_cast<uint32_t *>((raw_pointer)(base) + bytes_values);
-            std::memset(nnext, 0xFF, bytes_next); // AHM_INACTIVE
+            memset(nnext, 0xFF, bytes_next); // AHM_INACTIVE
 
             const size_type nmask = new_b - 1;
 
@@ -275,8 +273,8 @@ namespace acul::detail
                 rehash_reserve_heads(_values, _next, _num_buckets, v);
                 rehash_move_pass(_values, _next, _num_buckets, v);
 
-                Allocator::deallocate((raw_pointer)_values);
-                Allocator::deallocate((raw_pointer)v.aux.reserved);
+                Alloc::deallocate((raw_pointer)_values);
+                Alloc::deallocate((raw_pointer)v.aux.reserved);
             }
 
             _values = npairs;
@@ -291,7 +289,7 @@ namespace acul::detail
         {
             if (uint64_t(_num_filled + 1) * 100 >= uint64_t(_num_buckets) * AHM_LOAD_FACTOR)
                 rehash(get_next_capacity());
-            return insert_kv(std::forward<Args>(args)...);
+            return insert_kv(acul::forward<Args>(args)...);
         }
 
         size_type bucket(const key_type &key) const noexcept
@@ -335,8 +333,8 @@ namespace acul::detail
                 }
 
                 const size_type nx = _next[nb];
-                if constexpr (!std::is_trivially_destructible_v<value_type>) _values[b0].~value_type();
-                ::new ((void *)&_values[b0]) value_type(std::move(_values[nb]));
+                if constexpr (!is_trivially_destructible_v<value_type>) _values[b0].~value_type();
+                ::new ((void *)&_values[b0]) value_type(acul::move(_values[nb]));
                 _next[b0] = (nx == nb) ? b0 : nx;
                 clear_bucket(nb);
                 --_num_filled;
@@ -382,8 +380,8 @@ namespace acul::detail
                 }
 
                 const size_type nx = _next[nb];
-                if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i].~value_type();
-                ::new ((void *)&_values[i]) value_type(std::move(_values[nb]));
+                if constexpr (!is_trivially_destructible_v<value_type>) _values[i].~value_type();
+                ::new ((void *)&_values[i]) value_type(acul::move(_values[nb]));
                 _next[i] = (nx == nb) ? i : nx;
                 clear_bucket(nb);
                 --_num_filled;
@@ -462,19 +460,19 @@ namespace acul::detail
         void clear() noexcept
         {
             if (!_values) return;
-            if constexpr (!std::is_trivially_destructible_v<value_type>)
+            if constexpr (!is_trivially_destructible_v<value_type>)
             {
                 for (size_type i = 0; i < _num_buckets; ++i)
                     if (_next[i] != AHM_INACTIVE) _values[i].~value_type();
             }
-            std::memset(_next, 0xFF, sizeof(uint32_t) * _num_buckets);
+            memset(_next, 0xFF, sizeof(uint32_t) * _num_buckets);
             _num_filled = 0;
             _last = 0;
         }
 
         void swap(raw_hashtable &a, raw_hashtable &b) noexcept
         {
-            using std::swap;
+            using acul::swap;
             swap(a._values, b._values);
             swap(a._next, b._next);
             swap(a._num_buckets, b._num_buckets);
@@ -510,7 +508,7 @@ namespace acul::detail
         }
 
         template <class K = key_type,
-                  typename = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+                  typename = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         mapped_type &at(const K &key)
         {
             size_type idx = bucket(key);
@@ -518,7 +516,7 @@ namespace acul::detail
             return _values[idx].second;
         }
 
-        template <class K, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class K, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         const mapped_type &at(const K &key) const
         {
             size_type idx = bucket(key);
@@ -526,43 +524,42 @@ namespace acul::detail
             return _values[idx].second;
         }
 
-        template <class K = key_type, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class K = key_type, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         mapped_type &operator[](const K &key)
         {
             auto res = emplace(key, mapped_type{});
             return res.first->second;
         }
 
-        template <class K = key_type, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class K = key_type, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         mapped_type &operator[](K &&key)
         {
-            auto res = emplace(std::move(key), mapped_type{});
+            auto res = emplace(acul::move(key), mapped_type{});
             return res.first->second;
         }
 
         pair<iterator, bool> insert(const value_type &x) { return emplace(x); }
 
-        pair<iterator, bool> insert(value_type &&x) { return emplace(std::move(x)); }
+        pair<iterator, bool> insert(value_type &&x) { return emplace(acul::move(x)); }
 
-        template <class P, class = std::enable_if_t<std::is_constructible<value_type, P &&>::value>>
+        template <class P, class = enable_if_t<is_constructible<value_type, P &&>::value>>
         pair<iterator, bool> insert(P &&p)
         {
-            value_type v(std::forward<P>(p));
-            return insert(std::move(v));
+            value_type v(acul::forward<P>(p));
+            return insert(acul::move(v));
         }
 
         iterator insert(const_iterator /*hint*/, const value_type &x) { return insert(x).first; }
 
-        iterator insert(const_iterator /*hint*/, value_type &&x) { return insert(std::move(x)).first; }
+        iterator insert(const_iterator /*hint*/, value_type &&x) { return insert(acul::move(x)).first; }
 
         template <class InputIt>
         void insert(InputIt first, InputIt last)
         {
-            using Cat = typename std::iterator_traits<InputIt>::iterator_category;
-            if constexpr (std::is_base_of_v<std::forward_iterator_tag, Cat>)
+            using Cat = typename iterator_traits<InputIt>::iterator_category;
+            if constexpr (is_base_of_v<forward_iterator_tag, Cat>)
             {
-                if (uint64_t(_num_filled + std::distance(first, last)) * 100 >=
-                    uint64_t(_num_buckets) * AHM_LOAD_FACTOR)
+                if (u64(_num_filled + acul::distance(first, last)) * 100 >= u64(_num_buckets) * AHM_LOAD_FACTOR)
                     rehash(get_next_capacity());
                 for (; first != last; ++first) insert_kv(*first);
             }
@@ -570,77 +567,77 @@ namespace acul::detail
                 for (; first != last; ++first) emplace(*first);
         }
 
-        void insert(std::initializer_list<value_type> ilist)
+        void insert(acul::initializer_list<value_type> ilist)
         {
             if (uint64_t(_num_filled + ilist.size()) * 100 >= uint64_t(_num_buckets) * AHM_LOAD_FACTOR)
                 rehash(get_next_capacity());
             for (const auto &kv : ilist) insert_kv(kv);
         }
 
-        template <class M, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE pair<iterator, bool> insert_or_assign(const key_type &key, M &&obj)
         {
-            auto [it, inserted] = emplace(key, std::forward<M>(obj));
-            if (!inserted) it->second = std::forward<M>(obj);
+            auto [it, inserted] = emplace(key, acul::forward<M>(obj));
+            if (!inserted) it->second = acul::forward<M>(obj);
             return {it, inserted};
         }
 
-        template <class M, class = std::enable_if<!std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<!acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE pair<iterator, bool> insert_or_assign(const key_type &key)
         {
             return emplace(key);
         }
 
-        template <class M, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE pair<iterator, bool> insert_or_assign(key_type &&key, M &&obj)
         {
-            auto [it, inserted] = emplace(std::move(key), std::forward<M>(obj));
-            if (!inserted) it->second = std::forward<M>(obj);
+            auto [it, inserted] = emplace(acul::move(key), acul::forward<M>(obj));
+            if (!inserted) it->second = acul::forward<M>(obj);
             return {it, inserted};
         }
 
-        template <class M, class = std::enable_if<!std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<!acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE pair<iterator, bool> insert_or_assign(key_type &&key)
         {
-            return emplace(std::move(key));
+            return emplace(acul::move(key));
         }
 
-        template <class M, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE iterator insert_or_assign(const_iterator /*hint*/, const key_type &key, M &&obj)
         {
-            return insert_or_assign(key, std::forward<M>(obj)).first;
+            return insert_or_assign(key, acul::forward<M>(obj)).first;
         }
 
-        template <class M, class = std::enable_if<!std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<!acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE iterator insert_or_assign(const_iterator /*hint*/, const key_type &key)
         {
             return insert_or_assign(key).first;
         }
 
-        template <class M, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE iterator insert_or_assign(const_iterator /*hint*/, key_type &&key, M &&obj)
         {
-            return insert_or_assign(std::move(key), std::forward<M>(obj)).first;
+            return insert_or_assign(acul::move(key), acul::forward<M>(obj)).first;
         }
 
-        template <class M, class = std::enable_if<!std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class M, class = acul::enable_if<!acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         ACUL_FORCEINLINE iterator insert_or_assign(const_iterator /*hint*/, key_type &&key)
         {
-            return insert_or_assign(std::move(key)).first;
+            return insert_or_assign(acul::move(key)).first;
         }
 
-        std::optional<value_type> extract(const key_type &key) noexcept
+        optional<value_type> extract(const key_type &key) noexcept
         {
-            if (_num_buckets == 0) return std::nullopt;
+            if (_num_buckets == 0) return acul::nullopt;
 
             const size_type b0 = key_to_bucket(key);
             const uint32_t nb = _next[b0];
-            if (nb == AHM_INACTIVE) return std::nullopt;
+            if (nb == AHM_INACTIVE) return acul::nullopt;
 
             // --- head
             if (_eq(Traits::get_key(_values[b0]), key))
             {
-                std::optional<value_type> out(std::move(_values[b0]));
+                acul::optional<value_type> out(acul::move(_values[b0]));
 
                 if (nb == b0)
                 {
@@ -650,8 +647,8 @@ namespace acul::detail
                 }
 
                 const size_type nx = _next[nb];
-                if constexpr (!std::is_trivially_destructible_v<value_type>) _values[b0].~value_type();
-                ::new ((void *)&_values[b0]) value_type(std::move(_values[nb]));
+                if constexpr (!is_trivially_destructible_v<value_type>) _values[b0].~value_type();
+                ::new ((void *)&_values[b0]) value_type(acul::move(_values[nb]));
                 _next[b0] = (nx == nb) ? b0 : nx;
                 clear_bucket(nb);
                 --_num_filled;
@@ -664,7 +661,7 @@ namespace acul::detail
             {
                 if (_eq(Traits::get_key(_values[cur]), key))
                 {
-                    std::optional<value_type> out(std::move(_values[cur]));
+                    acul::optional<value_type> out(acul::move(_values[cur]));
                     const size_type nx = _next[cur];
                     _next[prev] = (nx == cur) ? prev : nx;
                     clear_bucket(cur);
@@ -676,7 +673,7 @@ namespace acul::detail
                 prev = cur;
                 cur = nx;
             }
-            return std::nullopt;
+            return acul::nullopt;
         }
 
         void merge(raw_hashtable &other)
@@ -708,10 +705,10 @@ namespace acul::detail
             const size_t bytes_next = size_t(bucket_count) * sizeof(uint32_t);
             const size_t total = bytes_values + bytes_next;
 
-            void *base = Allocator::allocate(total);
+            void *base = Alloc::allocate(total);
             _values = reinterpret_cast<value_type *>(base);
             _next = reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(base) + bytes_values);
-            std::memset(_next, 0xFF, bytes_next); // AHM_INACTIVE
+            memset(_next, 0xFF, bytes_next); // AHM_INACTIVE
 
             _num_buckets = bucket_count;
             _mask = bucket_count - 1;
@@ -721,16 +718,15 @@ namespace acul::detail
 
         ACUL_FORCEINLINE void clear_bucket(size_type i) noexcept
         {
-            if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i].~value_type();
+            if constexpr (!is_trivially_destructible_v<value_type>) _values[i].~value_type();
             _next[i] = AHM_INACTIVE;
         }
 
         ACUL_FORCEINLINE void place_move(value_type &src, value_type *dst)
         {
-            if constexpr (std::is_trivially_copyable_v<value_type>)
-                memcpy((void *)dst, (void *)&src, sizeof(value_type));
-            else ::new ((void *)dst) value_type(std::move(src));
-            if constexpr (!std::is_trivially_destructible_v<value_type>) src.~value_type();
+            if constexpr (is_trivially_copyable_v<value_type>) memcpy((void *)dst, (void *)&src, sizeof(value_type));
+            else ::new ((void *)dst) value_type(acul::move(src));
+            if constexpr (!is_trivially_destructible_v<value_type>) src.~value_type();
         }
 
         struct aux_mem
@@ -744,13 +740,13 @@ namespace acul::detail
             const size_t off_tails = align_up(size_t(new_b), alignof(uint32_t));
             const size_t bytes = off_tails + sizeof(uint32_t) * size_t(new_b);
 
-            void *raw = Allocator::allocate(bytes);
+            void *raw = Alloc::allocate(bytes);
             auto *base8 = static_cast<uint8_t *>(raw);
             auto *reserved = base8;
             auto *tails = reinterpret_cast<uint32_t *>(base8 + off_tails);
 
-            std::memset(reserved, 0x00, new_b);                 // not reserved
-            std::memset(tails, 0xFF, sizeof(uint32_t) * new_b); // AHM_INACTIVE
+            memset(reserved, 0x00, new_b);                 // not reserved
+            memset(tails, 0xFF, sizeof(uint32_t) * new_b); // AHM_INACTIVE
 
             return {reserved, tails};
         }
@@ -837,7 +833,7 @@ namespace acul::detail
 
         inline pair<iterator, bool> place_kv_at(size_type pos, size_type link_from, value_type &&v)
         {
-            ::new ((void *)&_values[pos]) value_type(std::forward<value_type>(v));
+            ::new ((void *)&_values[pos]) value_type(acul::forward<value_type>(v));
 
             if (link_from == AHM_INACTIVE)
             {
@@ -874,10 +870,10 @@ namespace acul::detail
         }
 
         template <class Kx, class Vx, class M = mapped_type,
-                  std::enable_if_t<!std::is_same_v<M, std::false_type>, int> = 0>
+                  acul::enable_if_t<!acul::is_same_v<M, acul::false_type>, int> = 0>
         inline pair<iterator, bool> place_kv_at(size_type pos, size_type link_from, Kx &&k, Vx &&v)
         {
-            ::new ((void *)&_values[pos]) value_type{std::forward<Kx>(k), std::forward<Vx>(v)};
+            ::new ((void *)&_values[pos]) value_type{acul::forward<Kx>(k), acul::forward<Vx>(v)};
 
             if (link_from == AHM_INACTIVE)
             {
@@ -895,12 +891,12 @@ namespace acul::detail
         }
 
         template <class Kx, class Vx, class M = mapped_type,
-                  std::enable_if_t<!std::is_same_v<M, std::false_type>, int> = 0>
+                  acul::enable_if_t<!acul::is_same_v<M, acul::false_type>, int> = 0>
         ACUL_FORCEINLINE pair<iterator, bool> insert_kv(Kx &&key, Vx &&val)
         {
             const auto sel = find_slot(key);
             if (sel.existed) return {iterator(this, sel.pos), false};
-            return place_kv_at(sel.pos, sel.link_from, std::forward<Kx>(key), std::forward<Vx>(val));
+            return place_kv_at(sel.pos, sel.link_from, acul::forward<Kx>(key), acul::forward<Vx>(val));
         }
 
         ACUL_FORCEINLINE pair<iterator, bool> insert_kv(const value_type &kv)
@@ -914,25 +910,25 @@ namespace acul::detail
         {
             const auto sel = find_slot(Traits::get_key(kv));
             if (sel.existed) return {iterator(this, sel.pos), false};
-            return place_kv_at(sel.pos, sel.link_from, std::move(kv));
+            return place_kv_at(sel.pos, sel.link_from, acul::move(kv));
         }
 
         template <class Kx, class... Args>
         ACUL_FORCEINLINE pair<iterator, bool> insert_kv(Kx &&key, Args &&...margs)
         {
-            if constexpr (std::is_same_v<mapped_type, std::false_type>)
+            if constexpr (acul::is_same_v<mapped_type, acul::false_type>)
             {
-                value_type val(std::forward<Kx>(key), std::forward<Args>(margs)...);
+                value_type val(acul::forward<Kx>(key), acul::forward<Args>(margs)...);
                 const auto sel = find_slot(val);
                 if (sel.existed) return {iterator(this, sel.pos), false};
-                return place_kv_at(sel.pos, sel.link_from, std::move(val));
+                return place_kv_at(sel.pos, sel.link_from, acul::move(val));
             }
             else
             {
                 const auto sel = find_slot(key);
                 if (sel.existed) return {iterator(this, sel.pos), false};
-                mapped_type val(std::forward<Args>(margs)...);
-                return place_kv_at(sel.pos, sel.link_from, std::forward<Kx>(key), std::move(val));
+                mapped_type val(acul::forward<Args>(margs)...);
+                return place_kv_at(sel.pos, sel.link_from, acul::forward<Kx>(key), acul::move(val));
             }
         }
 
@@ -995,7 +991,7 @@ namespace acul::detail
             const size_type old_next = _next[kbucket];
             const size_type from = (old_next == AHM_INACTIVE ? kbucket : old_next);
             const size_type new_bucket = find_empty_bucket(from, /*hint*/ 2);
-            ::new (_values + new_bucket) value_type(std::move(_values[kbucket]));
+            ::new (_values + new_bucket) value_type(acul::move(_values[kbucket]));
 
             size_type prev = find_prev_bucket(kmain, kbucket);
             if (prev != AHM_INACTIVE)
@@ -1055,7 +1051,7 @@ namespace acul::detail
                 if (_next[kmain] == AHM_INACTIVE)
                 {
                     const size_type old_next = _next[b0];
-                    ::new ((void *)&_values[kmain]) value_type(std::move(_values[b0]));
+                    ::new ((void *)&_values[kmain]) value_type(acul::move(_values[b0]));
                     _next[kmain] = (old_next == b0) ? kmain : old_next; // self-loop or first node
                     clear_bucket(b0);
                     return {b0, AHM_INACTIVE, false};

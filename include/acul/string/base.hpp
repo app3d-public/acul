@@ -1,9 +1,7 @@
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
 #include <cstring>
-#include <utility>
+#include "../type_traits.hpp"
 
 namespace acul
 {
@@ -26,15 +24,14 @@ namespace acul
 #endif
 
     template <typename T, typename U, typename = void>
-    struct is_string_like : std::false_type
+    struct is_string_like : false_type
     {
     };
 
     template <typename T, typename U>
-    struct is_string_like<
-        T, U, std::void_t<decltype(std::declval<const U &>().data()), decltype(std::declval<const U &>().size())>>
-        : std::bool_constant<std::is_convertible_v<decltype(std::declval<const U &>().data()), const T *> &&
-                             std::is_convertible_v<decltype(std::declval<const U &>().size()), size_t>>
+    struct is_string_like<T, U, void_t<decltype(declval<const U &>().data()), decltype(declval<const U &>().size())>>
+        : bool_constant<is_convertible_v<decltype(declval<const U &>().data()), const T *> &&
+                        is_convertible_v<decltype(declval<const U &>().size()), size_t>>
     {
     };
 

@@ -1,10 +1,13 @@
+#include <acul/random.hpp>
+#include <acul/algorithm.hpp>
+#include <acul/math.hpp>
+#include <acul/time.hpp>
 #include <acul/vector.hpp>
 #include <benchmark/benchmark.h>
 #include <cfloat>
 #include <chrono>
 #include <random>
 #include <type_traits>
-
 #include <absl/container/flat_hash_map.h>
 #include <acul/hash/hashmap.hpp>
 #include <acul/hash/hl_hashmap.hpp>
@@ -67,21 +70,21 @@ namespace llvm
     {
         static inline Vec3f getEmptyKey()
         {
-            float q = std::numeric_limits<float>::quiet_NaN();
+            float q = acul::numeric_limits<float>::quiet_NaN();
             return Vec3f{q, q, q};
         }
         static inline Vec3f getTombstoneKey()
         {
-            float ninf = -std::numeric_limits<float>::infinity();
+            float ninf = -acul::numeric_limits<float>::infinity();
             return Vec3f{ninf, ninf, ninf};
         }
         static inline unsigned getHashValue(const Vec3f &v) { return static_cast<unsigned>(std::hash<Vec3f>{}(v)); }
         static inline bool isEqual(const Vec3f &a, const Vec3f &b)
         {
-            auto isEmpty = [](const Vec3f &v) { return std::isnan(v.x) && std::isnan(v.y) && std::isnan(v.z); };
+            auto isEmpty = [](const Vec3f &v) { return acul::math::isnan(v.x) && acul::math::isnan(v.y) && acul::math::isnan(v.z); };
             auto isTomb = [](const Vec3f &v) {
-                return std::isinf(v.x) && std::signbit(v.x) && std::isinf(v.y) && std::signbit(v.y) &&
-                       std::isinf(v.z) && std::signbit(v.z);
+                return acul::math::isinf(v.x) && acul::math::signbit(v.x) && acul::math::isinf(v.y) && acul::math::signbit(v.y) &&
+                       acul::math::isinf(v.z) && acul::math::signbit(v.z);
             };
             if (isEmpty(a) && isEmpty(b)) return true;
             if (isTomb(a) && isTomb(b)) return true;
@@ -133,8 +136,8 @@ static acul::vector<acul::string> gen_strings(size_t N, size_t len = 16)
 {
     acul::vector<acul::string> out;
     out.reserve(N);
-    std::mt19937_64 rng(1234567);
-    std::uniform_int_distribution<int> dist('a', 'z');
+    acul::mt19937_64 rng(1234567);
+    acul::uniform_int_distribution<int> dist('a', 'z');
     acul::string tmp;
     tmp.resize(len);
     for (size_t i = 0; i < N; ++i)
@@ -149,8 +152,8 @@ static acul::vector<acul::string> gen_strings_seed(size_t N, size_t len = 16, ui
 {
     acul::vector<acul::string> out;
     out.reserve(N);
-    std::mt19937_64 rng(seed);
-    std::uniform_int_distribution<int> dist('a', 'z');
+    acul::mt19937_64 rng(seed);
+    acul::uniform_int_distribution<int> dist('a', 'z');
     acul::string tmp(len, 'a');
     for (size_t i = 0; i < N; ++i)
     {
@@ -163,16 +166,16 @@ static acul::vector<acul::string> gen_strings_seed(size_t N, size_t len = 16, ui
 template <class T>
 static void shuffle(acul::vector<T> &v, uint64_t seed = 1234567)
 {
-    std::mt19937_64 rng(seed);
-    std::shuffle(v.begin(), v.end(), rng);
+    acul::mt19937_64 rng(seed);
+    acul::shuffle(v.begin(), v.end(), rng);
 }
 
 template <class K>
 static acul::vector<K> make_keys(size_t N)
 {
-    if constexpr (std::is_same_v<K, uint64_t>)
+    if constexpr (acul::is_same_v<K, uint64_t>)
         return gen_u64(N);
-    else if constexpr (std::is_same_v<K, Vec3f>)
+    else if constexpr (acul::is_same_v<K, Vec3f>)
         return gen_vec3(N);
     else
         return gen_strings(N);
@@ -203,12 +206,12 @@ static acul::vector<K> make_keys(size_t N)
             do {                                                                           \
                 state.PauseTiming();                                                       \
                 {SETUP_BLOCK} state.ResumeTiming();                                        \
-                auto t0 = std::chrono::high_resolution_clock::now();                       \
+                auto t0 = acul::chrono::high_resolution_clock::now();                       \
                 {                                                                          \
                     BODY_BLOCK                                                             \
                 }                                                                          \
-                auto t1 = std::chrono::high_resolution_clock::now();                       \
-                double dt = std::chrono::duration<double>(t1 - t0).count();                \
+                auto t1 = acul::chrono::high_resolution_clock::now();                       \
+                double dt = acul::chrono::duration<double>(t1 - t0).count();                \
                 acc_dt += dt;                                                              \
                 acc_ops += (ops_per_iter);                                                 \
             } while (acc_dt < target_s);                                                   \
@@ -292,9 +295,9 @@ static void BM_erase_half(benchmark::State &state)
     const size_t N = size_t(state.range(0));
 
     acul::vector<K> keys;
-    if constexpr (std::is_same_v<K, uint64_t>)
+    if constexpr (acul::is_same_v<K, uint64_t>)
         keys = gen_u64(N);
-    else if constexpr (std::is_same_v<K, Vec3f>)
+    else if constexpr (acul::is_same_v<K, Vec3f>)
         keys = gen_vec3(N);
     else
         keys = gen_strings(N);
@@ -392,13 +395,13 @@ static void BM_find_miss(benchmark::State &state)
     const size_t N = size_t(state.range(0));
 
     acul::vector<K> keys_hit, keys_miss;
-    if constexpr (std::is_same_v<K, uint64_t>)
+    if constexpr (acul::is_same_v<K, uint64_t>)
     {
         keys_hit = gen_u64(N);
         keys_miss = gen_u64(N);
         for (auto &x : keys_miss) x += 0x9'0000'0000ULL;
     }
-    else if constexpr (std::is_same_v<K, Vec3f>)
+    else if constexpr (acul::is_same_v<K, Vec3f>)
     {
         keys_hit = gen_vec3(N);
         keys_miss = gen_vec3(N);
@@ -440,13 +443,13 @@ static void BM_insert_after_erase(benchmark::State &state)
 {
     const size_t N = size_t(state.range(0));
     acul::vector<K> keysA, keysB;
-    if constexpr (std::is_same_v<K, uint64_t>)
+    if constexpr (acul::is_same_v<K, uint64_t>)
     {
         keysA = gen_u64(N);
         keysB = gen_u64(N);
         for (auto &x : keysB) x += 0x7fff'ffffULL;
     }
-    else if constexpr (std::is_same_v<K, Vec3f>)
+    else if constexpr (acul::is_same_v<K, Vec3f>)
     {
         keysA = gen_vec3(N);
         keysB = gen_vec3(N);

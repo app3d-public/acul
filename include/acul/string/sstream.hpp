@@ -1,13 +1,15 @@
 #pragma once
 
+#include "../array.hpp"
 #include "../fwd/sstream.hpp"
+#include "../io/ostream.hpp"
 #include "string.hpp"
 #include "string_view.hpp"
 #include "utils.hpp"
 
 namespace acul
 {
-    template <typename T, typename Allocator>
+    template <typename T, typename Alloc>
     class basic_stringstream
     {
     public:
@@ -17,7 +19,7 @@ namespace acul
         using pointer = T *;
         using const_pointer = const T *;
         using size_type = size_t;
-        using stringtype = basic_string<T, Allocator>;
+        using stringtype = basic_string<T, Alloc>;
 
         explicit basic_stringstream() noexcept = default;
 
@@ -45,7 +47,7 @@ namespace acul
             return *this;
         }
 
-        template <typename Integer, std::enable_if_t<is_nonchar_integer<Integer>::value, int> = 0>
+        template <typename Integer, acul::enable_if_t<is_nonchar_integer<Integer>::value, int> = 0>
         basic_stringstream &operator<<(Integer num)
         {
             char buf[num_to_strbuf_size<Integer>()];
@@ -54,7 +56,7 @@ namespace acul
             return *this;
         }
 
-        template <typename Float, std::enable_if_t<std::is_floating_point_v<Float>, int> = 0>
+        template <typename Float, acul::enable_if_t<acul::is_floating_point_v<Float>, int> = 0>
         basic_stringstream &operator<<(Float num)
         {
             char buf[num_to_strbuf_size<Float>()];
@@ -63,13 +65,13 @@ namespace acul
             return *this;
         }
 
-        basic_stringstream &operator<<(std::streambuf *sb)
+        basic_stringstream &operator<<(acul::streambuf *sb)
         {
             if (!sb) return *this;
-            std::array<T, BUFSIZ> buffer;
+            array<T, BUFSIZ> buffer;
             while (true)
             {
-                std::streamsize count = sb->sgetn(buffer.data(), BUFSIZ);
+                acul::streamsize count = sb->sgetn(buffer.data(), BUFSIZ);
                 if (count <= 0) break;
                 _data.append(buffer.data(), static_cast<size_t>(count));
                 if (count < BUFSIZ) break;
@@ -85,13 +87,13 @@ namespace acul
             return *this;
         }
 
-        basic_string<T, Allocator> str() const noexcept { return _data; }
+        basic_string<T, Alloc> str() const noexcept { return _data; }
 
         void clear() noexcept { _data.clear(); }
 
         void reserve(size_type n) { _data.reserve(n); }
 
     private:
-        basic_string<T, Allocator> _data;
+        basic_string<T, Alloc> _data;
     };
 } // namespace acul

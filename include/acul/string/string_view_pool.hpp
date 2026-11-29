@@ -5,15 +5,14 @@
 #include "../vector.hpp"
 #include "string_view.hpp"
 
-
 namespace acul
 {
-    template <typename T, typename Allocator>
+    template <typename T, typename Alloc>
     class string_view_pool
     {
         static_assert(is_char_v<T>, "string_view_pool requires a string character type");
         using view_type = basic_string_view<T>;
-        using alloc_view_type = typename Allocator::template rebind<view_type>::other;
+        using alloc_view_type = typename Alloc::template rebind<view_type>::other;
         using vector_type = vector<view_type, alloc_view_type>;
 
     public:
@@ -34,7 +33,7 @@ namespace acul
 
         string_view_pool(const string_view_pool &other) noexcept : _lines(other._lines) {}
 
-        string_view_pool(string_view_pool &&other) noexcept : _lines(std::move(other._lines)) {}
+        string_view_pool(string_view_pool &&other) noexcept : _lines(acul::move(other._lines)) {}
 
         string_view_pool &operator=(const string_view_pool &other) noexcept
         {
@@ -44,7 +43,7 @@ namespace acul
 
         string_view_pool &operator=(string_view_pool &&other) noexcept
         {
-            if (this != &other) _lines = std::move(other._lines);
+            if (this != &other) _lines = acul::move(other._lines);
             return *this;
         }
 

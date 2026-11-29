@@ -10,7 +10,7 @@ struct FlagBits
         B = 1 << 1,
         C = 1 << 2,
     };
-    using flag_bitmask = std::true_type;
+    using flag_bitmask = acul::true_type;
 };
 
 using Flags = acul::flags<FlagBits>;

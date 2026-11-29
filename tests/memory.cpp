@@ -1,4 +1,8 @@
-#include <acul/memory/smart_ptr.hpp>
+#include <acul/memory/shared_ptr.hpp>
+#include <acul/memory/unique_ptr.hpp>
+#include <acul/thread.hpp>
+#include <acul/utility.hpp>
+#include <acul/barrier.hpp>
 #include <cassert>
 
 struct Dummy
@@ -34,7 +38,7 @@ void test_shared_ptr()
     assert(p1.use_count() == 2);
     assert(p2.use_count() == 2);
 
-    auto p3 = std::move(p2);
+    auto p3 = acul::move(p2);
     assert(p1.use_count() == 2);
     assert(p2 == nullptr);
 
@@ -123,7 +127,7 @@ void test_unique_ptr()
     auto raw = uptr.get();
     assert(raw != nullptr);
 
-    acul::unique_ptr<Dummy> moved = std::move(uptr);
+    acul::unique_ptr<Dummy> moved = acul::move(uptr);
     assert(!uptr);
     assert(moved);
     assert(moved.get() == raw);
@@ -157,8 +161,59 @@ void test_alloc_array_release()
     acul::release(arr);
 }
 
+static void test_atomic_ownership()
+{
+    struct Owner
+    {
+        acul::atomic<unsigned> &destructions;
+        int value = 17;
+        explicit Owner(acul::atomic<unsigned> &count) : destructions(count) {}
+        ~Owner() { ++destructions; }
+    };
+    acul::atomic<unsigned> destructions{0};
+    auto owner = acul::make_atomic_shared<Owner>(destructions);
+    acul::atomic_shared_ptr<int> alias(owner, &owner->value);
+    acul::atomic_weak_ptr<int> observer(alias);
+    acul::barrier start(3);
+    auto release = [&start, observer](acul::atomic_shared_ptr<int> handle) {
+        start.arrive_and_wait();
+        for (int i = 0; i < 1000; ++i)
+        {
+            auto retained = observer.lock();
+            assert(retained && *retained == 17);
+        }
+        handle.reset();
+        if (auto retained = observer.lock()) assert(*retained == 17);
+    };
+    acul::thread first(release, alias), second(release, alias);
+    owner.reset();
+    alias.reset();
+    start.arrive_and_wait();
+    first.join();
+    second.join();
+    assert(!observer.lock() && destructions == 1);
+}
+
 void test_memory()
 {
+    test_atomic_ownership();
+    bool destroyed = false;
+    auto owner = acul::make_shared<AliasedDummy>(destroyed);
+    acul::shared_ptr<bool> alias(owner, &owner->destroyed);
+    owner.reset();
+    assert(!destroyed);
+    alias.reset();
+    assert(destroyed);
+
+    using allocator = acul::mem_allocator<int>;
+    assert(!allocator::allocate(allocator::max_size() + 1));
+    auto *p = allocator::allocate(1);
+    assert(p);
+    *p = 17;
+    assert(!allocator::reallocate(p, allocator::max_size() + 1));
+    p = allocator::reallocate(p, 3);
+    assert(p && *p == 17);
+    allocator::deallocate(p);
     test_shared_ptr();
     test_weak_ptr();
     test_unique_ptr();

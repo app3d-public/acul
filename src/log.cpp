@@ -1,3 +1,6 @@
+#include <acul/thread.hpp>
+#include <acul/time.hpp>
+#include <acul/utility.hpp>
 #include <acul/log.hpp>
 #include <acul/string/utils.hpp>
 #include <cstdarg>
@@ -12,13 +15,13 @@ namespace acul::log
 
     void time_handler::handle(level level, const char *message, stringstream &ss) const
     {
-        using namespace std::chrono;
+        using namespace acul::chrono;
         auto now = system_clock::now();
         auto now_ns = now.time_since_epoch();
         long long ns = duration_cast<nanoseconds>(now_ns).count() % 1000000000;
 
         time_t time_t_now = system_clock::to_time_t(now);
-        std::tm tm_now;
+        acul::tm tm_now;
 
 #ifdef _WIN32
         localtime_s(&tm_now, &time_t_now);
@@ -126,7 +129,7 @@ namespace acul::log
         if (begin < end) _tokens->push_back(make_shared<text_handler>(string(begin, size_t(end - begin))));
     }
 
-    std::chrono::steady_clock::time_point log_service::dispatch()
+    acul::chrono::steady_clock::time_point log_service::dispatch()
     {
         while (true)
         {
@@ -139,12 +142,12 @@ namespace acul::log
                 }
                 catch (...)
                 {
-                    _count.fetch_sub(1, std::memory_order_release);
+                    _count.fetch_sub(1, acul::memory_order_release);
                     throw;
                 }
-                _count.fetch_sub(1, std::memory_order_release);
+                _count.fetch_sub(1, acul::memory_order_release);
             }
-            else return std::chrono::steady_clock::time_point::max();
+            else return acul::chrono::steady_clock::time_point::max();
         }
     }
 
@@ -185,14 +188,14 @@ namespace acul::log
         }
         va_end(copy);
 
-        _count.fetch_add(1, std::memory_order_relaxed);
+        _count.fetch_add(1, acul::memory_order_relaxed);
         try
         {
-            _queue.emplace(logger, std::move(formatted));
+            _queue.emplace(logger, acul::move(formatted));
         }
         catch (...)
         {
-            _count.fetch_sub(1, std::memory_order_release);
+            _count.fetch_sub(1, acul::memory_order_release);
             throw;
         }
         notify();
@@ -203,9 +206,9 @@ namespace acul::log
         if (force)
         {
             pair<logger_base *, string> discarded;
-            while (_queue.try_pop(discarded)) _count.fetch_sub(1, std::memory_order_release);
+            while (_queue.try_pop(discarded)) _count.fetch_sub(1, acul::memory_order_release);
         }
-        while (_count.load(std::memory_order_acquire) > 0) std::this_thread::yield();
+        while (_count.load(acul::memory_order_acquire) > 0) acul::this_thread::yield();
     }
 
     void log_service::remove_logger(const string &name)
@@ -250,7 +253,7 @@ namespace acul::log
         catch (...)
         {
             pair<logger_base *, string> discarded;
-            while (_queue.try_pop(discarded)) _count.fetch_sub(1, std::memory_order_relaxed);
+            while (_queue.try_pop(discarded)) _count.fetch_sub(1, acul::memory_order_relaxed);
         }
         for (auto &logger : _loggers)
         {

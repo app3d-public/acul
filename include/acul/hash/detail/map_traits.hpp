@@ -1,16 +1,15 @@
 #pragma once
 
 #include <acul/compile_attributes.h>
-#include <cstdint>
 #include "../../pair.hpp"
-
+#include "../../scalars.hpp"
 
 namespace acul::detail
 {
     template <class K, class V, class H, class Eq>
     struct map_traits
     {
-        using size_type = uint32_t;
+        using size_type = u32;
         using value_type = pair<K, V>;
         using key_type = K;
         using hasher = H;

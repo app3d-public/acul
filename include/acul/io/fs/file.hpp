@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cassert>
-#include <cstdio>
 #include <oneapi/tbb/blocked_range.h>
 #include <oneapi/tbb/parallel_for.h>
 #include "../../enum.hpp"
@@ -269,7 +268,7 @@ namespace acul::fs
             regular_files_only = 0x04,
             follow_symlinks = 0x08
         };
-        using flag_bitmask = std::true_type;
+        using flag_bitmask = acul::true_type;
     };
     using file_search_flags = flags<file_search_flag_bits>;
 
@@ -278,9 +277,11 @@ namespace acul::fs
 
     namespace detail
     {
-        struct file_end {};
+        struct file_end
+        {
+        };
         class file_cursor;
-    }
+    } // namespace detail
 
     // Single-pass directory traversal. Paths retain the base path's relative or absolute form.
     // Recursive traversal skips inaccessible descendants and never revisits a directory on its current path.
@@ -325,7 +326,7 @@ namespace acul::fs
         private:
             file_iterator &_files;
         };
-    }
+    } // namespace detail
 
     inline detail::file_cursor file_iterator::begin() noexcept { return detail::file_cursor(*this); }
 

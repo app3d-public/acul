@@ -1,28 +1,28 @@
 #ifndef APP_ACUL_STD_ENUM_H
 #define APP_ACUL_STD_ENUM_H
 
-#include <type_traits>
+#include "type_traits.hpp"
 
 namespace acul
 {
     template <typename T, typename = void>
-    struct has_flag_bitmask : std::false_type
+    struct has_flag_bitmask : false_type
     {
     };
 
     template <typename T>
-    struct has_flag_bitmask<T, std::void_t<typename T::flag_bitmask>> : std::true_type
+    struct has_flag_bitmask<T, void_t<typename T::flag_bitmask>> : true_type
     {
     };
 
     template <typename BitType>
-    using is_flags = std::enable_if_t<has_flag_bitmask<BitType>::value>;
+    using is_flags = enable_if_t<has_flag_bitmask<BitType>::value>;
 
     template <typename BitType>
-    constexpr std::underlying_type_t<typename BitType::enum_type> compute_all_flags() noexcept
+    constexpr underlying_type_t<typename BitType::enum_type> compute_all_flags() noexcept
     {
-        using mask_t = std::underlying_type_t<typename BitType::enum_type>;
-        using unsigned_mask_t = std::make_unsigned_t<mask_t>;
+        using mask_t = underlying_type_t<typename BitType::enum_type>;
+        using unsigned_mask_t = make_unsigned_t<mask_t>;
         return static_cast<mask_t>(~unsigned_mask_t{0});
     }
 
@@ -30,30 +30,30 @@ namespace acul
     struct flag_traits
     {
         using enum_type = typename BitType::enum_type;
-        using mask_t = std::underlying_type_t<enum_type>;
+        using mask_t = underlying_type_t<enum_type>;
 
         static constexpr enum_type all_flags = static_cast<enum_type>(compute_all_flags<BitType>());
     };
 
-    template <typename BitType, typename = std::enable_if_t<has_flag_bitmask<BitType>::value>>
+    template <typename BitType, typename = enable_if_t<has_flag_bitmask<BitType>::value>>
     class flags
     {
     public:
         using enum_type = typename BitType::enum_type;
-        using mask_t = typename std::underlying_type_t<enum_type>;
+        using mask_t = typename acul::underlying_type_t<enum_type>;
 
         constexpr flags() noexcept : _mask(0) {}
         constexpr flags(BitType bit) noexcept : _mask(static_cast<mask_t>(bit)) {}
         constexpr flags(mask_t value) noexcept : _mask(value) {}
 
         template <typename T>
-        constexpr std::enable_if_t<has_flag_bitmask<T>::value, flags> operator&(flags const &rhs) const noexcept
+        constexpr enable_if_t<has_flag_bitmask<T>::value, flags> operator&(flags const &rhs) const noexcept
         {
             return flags(_mask & rhs._mask);
         }
 
         template <typename T>
-        constexpr std::enable_if_t<has_flag_bitmask<T>::value, flags> operator|(flags const &rhs) const noexcept
+        constexpr enable_if_t<has_flag_bitmask<T>::value, flags> operator|(flags const &rhs) const noexcept
         {
             return flags(_mask | rhs._mask);
         }
@@ -81,6 +81,7 @@ namespace acul
         }
 
         constexpr operator mask_t() const noexcept { return _mask; }
+
     private:
         mask_t _mask;
     };

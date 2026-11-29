@@ -72,9 +72,9 @@ namespace acul
 
         constexpr size_type find(basic_string_view str, size_type pos = 0) const noexcept
         {
-            if (pos >= _size || str.size() > _size - pos) return npos;
-            const_pointer p = strstr(_data + pos, str.data());
-            return p ? static_cast<size_type>(p - _data) : npos;
+            if (pos > _size || str.size() > _size - pos) return npos;
+            if (str.empty()) return pos;
+            return std::basic_string_view<T>(_data, _size).find(str.data(), pos, str.size());
         }
 
         constexpr size_type rfind(value_type ch, size_type pos = npos) const noexcept

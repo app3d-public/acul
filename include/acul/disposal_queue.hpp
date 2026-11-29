@@ -1,10 +1,10 @@
 #pragma once
 
-#include <cstddef>
 #include <oneapi/tbb/concurrent_queue.h>
 #include "functional/unique_function.hpp"
 #include "list.hpp"
-#include "memory/smart_ptr.hpp"
+#include "memory/shared_ptr.hpp"
+#include "memory/unique_ptr.hpp"
 #include "vector.hpp"
 
 namespace acul
@@ -18,8 +18,8 @@ namespace acul
     {
         unique_function<void()> on_free = nullptr;
 
-        template <class F, class = std::enable_if_t<!std::is_same_v<std::decay_t<F>, mem_cache>>>
-        explicit mem_cache(F &&func) : on_free(std::forward<F>(func))
+        template <class F, class = acul::enable_if_t<!acul::is_same_v<acul::decay_t<F>, mem_cache>>>
+        explicit mem_cache(F &&func) : on_free(acul::forward<F>(func))
         {
         }
 
@@ -32,7 +32,7 @@ namespace acul
     {
         shared_ptr<T> ptr;
 
-        explicit shared_mem_cache(shared_ptr<T> p) : ptr(std::move(p)) {}
+        explicit shared_mem_cache(shared_ptr<T> p) : ptr(acul::move(p)) {}
     };
 
     class disposal_queue
@@ -60,56 +60,56 @@ namespace acul
         {
             const bool guarded = _guard < guard_count;
             if (guarded && !force) process(data);
-            else _main_queues[_guard < main_queue_count ? (_guard ^ 1u) : 0u].push_back(std::move(data));
+            else _main_queues[_guard < main_queue_count ? (_guard ^ 1u) : 0u].push_back(acul::move(data));
         }
         inline void push_mt(mem_data &&data);
 
         void push(unique_ptr<mem_cache> cache, bool force = false)
         {
             mem_data d;
-            d.cache_list.push_back(std::move(cache));
-            push(std::move(d), force);
+            d.cache_list.push_back(acul::move(cache));
+            push(acul::move(d), force);
         }
 
         void push_mt(unique_ptr<mem_cache> cache)
         {
             mem_data d;
-            d.cache_list.push_back(std::move(cache));
-            push_mt(std::move(d));
+            d.cache_list.push_back(acul::move(cache));
+            push_mt(acul::move(d));
         }
 
         template <class F>
         void emplace(F &&f, bool force = false)
         {
             mem_data d;
-            d.cache_list.push_back(make_unique<mem_cache>(std::forward<F>(f)));
-            push(std::move(d), force);
+            d.cache_list.push_back(make_unique<mem_cache>(acul::forward<F>(f)));
+            push(acul::move(d), force);
         }
 
         template <class F>
         void emplace_mt(F &&f)
         {
             mem_data d;
-            d.cache_list.push_back(make_unique<mem_cache>(std::forward<F>(f)));
-            push_mt(std::move(d));
+            d.cache_list.push_back(make_unique<mem_cache>(acul::forward<F>(f)));
+            push_mt(acul::move(d));
         }
 
         template <class F>
         void push(unique_ptr<mem_cache> cache, F &&func, bool force = false)
         {
             mem_data d;
-            d.cache_list.push_back(std::move(cache));
-            d.on_wait = std::forward<F>(func);
-            push(std::move(d), force);
+            d.cache_list.push_back(acul::move(cache));
+            d.on_wait = acul::forward<F>(func);
+            push(acul::move(d), force);
         }
 
         template <class F>
         void push_mt(unique_ptr<mem_cache> cache, F &&func)
         {
             mem_data d;
-            d.cache_list.push_back(std::move(cache));
-            d.on_wait = std::forward<F>(func);
-            push_mt(std::move(d));
+            d.cache_list.push_back(acul::move(cache));
+            d.on_wait = acul::forward<F>(func);
+            push_mt(acul::move(d));
         }
 
         ACUL_EXPORT void flush_main_queue();
@@ -150,6 +150,6 @@ namespace acul
     inline void disposal_queue::push_mt(mem_data &&data)
     {
         assert(_mt_queue && "MT disposal queue is not enabled");
-        _mt_queue->queue.push(std::move(data));
+        _mt_queue->queue.push(acul::move(data));
     }
 } // namespace acul

@@ -4,6 +4,6 @@
 
 namespace acul
 {
-    template <typename T, typename Allocator = mem_allocator<T>>
+    template <typename T, typename Alloc = mem_allocator<T>>
     class string_view_pool;
 }

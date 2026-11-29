@@ -17,8 +17,12 @@ void test_comparator()
     assert(it->second[1] == 2);
 
     font_map.emplace("arial", 3);
-    assert(font_map["ARIAL"]->second.size() == 3);
-    assert(font_map["ARIAL"] != font_map.end());
+    const auto &fonts = font_map;
+    const auto mixed = fonts["ArIaL"];
+    assert(mixed != fonts.cend());
+    assert(mixed->second.size() == 3 && mixed->second[2] == 3);
+    assert(fonts["Arial Bold"] == fonts.cend());
+    assert(font_map.size() == 1);
 
     font_map.erase("ARIAL");
     assert(font_map.empty());

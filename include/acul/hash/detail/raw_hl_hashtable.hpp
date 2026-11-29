@@ -1,8 +1,10 @@
 #pragma once
 
-#include <iterator>
+#include "../../iterator.hpp"
 #include "../../memory/alloc.hpp"
+#include "../../optional.hpp"
 #include "../../pair.hpp"
+
 #if defined(__AVX2__)
     #include "hl_hashmap_avx2.hpp"
 #elif defined(__SSE2__)
@@ -24,7 +26,7 @@
 
 namespace acul::detail
 {
-    template <typename Allocator, typename Traits>
+    template <typename Alloc, typename Traits>
     class raw_hl_hashtable
     {
     public:
@@ -34,11 +36,11 @@ namespace acul::detail
         using mapped_type = typename Traits::mapped_type;
         using reference = value_type &;
         using const_reference = const value_type &;
-        using allocator_type = Allocator;
+        using allocator_type = Alloc;
         using pointer = value_type *;
         using const_pointer = const value_type *;
-        using raw_pointer = typename Allocator::pointer;
-        using difference_type = std::ptrdiff_t;
+        using raw_pointer = typename Alloc::pointer;
+        using difference_type = ptrdiff_t;
         using hasher = typename Traits::hasher;
         using key_equal = typename Traits::key_equal;
 
@@ -46,9 +48,9 @@ namespace acul::detail
         class basic_iterator
         {
         public:
-            using iterator_category = std::forward_iterator_tag;
+            using iterator_category = forward_iterator_tag;
             using value_type = value_ret_t;
-            using difference_type = std::ptrdiff_t;
+            using difference_type = ptrdiff_t;
             using pointer = value_type *;
             using reference = value_type &;
 
@@ -165,7 +167,7 @@ namespace acul::detail
             memcpy(_ctrl, rhs._ctrl, size_t(_num_buckets + AHM_HL_CTRL_PAD) * sizeof(u8));
 
             // pairs
-            if constexpr (std::is_trivially_copyable_v<value_type>)
+            if constexpr (is_trivially_copyable_v<value_type>)
                 memcpy(_values, rhs._values, size_t(_num_buckets) * sizeof(value_type));
             else
                 for (size_type i = 0; i < _num_buckets; ++i)
@@ -199,7 +201,7 @@ namespace acul::detail
             // free current
             if (_allocation)
             {
-                Allocator::deallocate(_allocation);
+                Alloc::deallocate(_allocation);
                 _allocation = nullptr;
                 _values = nullptr;
                 _ctrl = nullptr;
@@ -216,7 +218,7 @@ namespace acul::detail
 
             memcpy(_ctrl, rhs._ctrl, size_t(_num_buckets + AHM_HL_CTRL_PAD) * sizeof(u8));
 
-            if constexpr (std::is_trivially_copyable_v<value_type>)
+            if constexpr (is_trivially_copyable_v<value_type>)
                 memcpy(_values, rhs._values, size_t(_num_buckets) * sizeof(value_type));
             else
                 for (size_type i = 0; i < _num_buckets; ++i)
@@ -229,7 +231,7 @@ namespace acul::detail
         {
             if (this == &rhs) return *this;
 
-            if (_allocation) Allocator::deallocate(_allocation);
+            if (_allocation) Alloc::deallocate(_allocation);
 
             _allocation = rhs._allocation;
             _values = rhs._values;
@@ -250,7 +252,7 @@ namespace acul::detail
             return *this;
         }
 
-        raw_hl_hashtable(std::initializer_list<value_type> ilist)
+        raw_hl_hashtable(acul::initializer_list<value_type> ilist)
             : _allocation(nullptr),
               _values(nullptr),
               _ctrl(nullptr),
@@ -273,11 +275,11 @@ namespace acul::detail
               _num_filled(0),
               _log2b(0)
         {
-            using Cat = typename std::iterator_traits<InputIt>::iterator_category;
+            using Cat = typename iterator_traits<InputIt>::iterator_category;
 
-            if constexpr (std::is_base_of_v<std::forward_iterator_tag, Cat>)
+            if constexpr (is_base_of_v<forward_iterator_tag, Cat>)
             {
-                size_type n = (size_type)std::distance(first, last);
+                size_type n = (size_type)acul::distance(first, last);
                 reserve(n > bucket_count ? n : bucket_count);
             }
             else reserve(bucket_count);
@@ -287,7 +289,7 @@ namespace acul::detail
 
         ~raw_hl_hashtable()
         {
-            if (_allocation) Allocator::deallocate(_allocation);
+            if (_allocation) Alloc::deallocate(_allocation);
         }
 
         bool empty() const noexcept { return _num_filled == 0; }
@@ -298,7 +300,7 @@ namespace acul::detail
 
         size_type bucket_count() const noexcept { return _num_buckets; }
 
-        size_type max_bucket_count() const noexcept { return std::numeric_limits<size_type>::max(); }
+        size_type max_bucket_count() const noexcept { return acul::numeric_limits<size_type>::max(); }
 
         size_type bucket_size(size_type n) const
         {
@@ -408,12 +410,12 @@ namespace acul::detail
             const size_t bytes_ctrl = size_t(new_b) + AHM_HL_CTRL_PAD;
             const size_t total_bytes = bytes_values + bytes_ctrl + 127;
 
-            raw_pointer new_raw = Allocator::allocate(total_bytes);
+            raw_pointer new_raw = Alloc::allocate(total_bytes);
             u8 *raw = align_up_ptr(reinterpret_cast<u8 *>(new_raw), 64);
             value_type *new_values = reinterpret_cast<value_type *>(raw);
             u8 *ctrl_base = raw + bytes_values;
             u8 *new_ctrl = align_up_ptr(ctrl_base, 64);
-            std::memset(new_ctrl, AHM_HL_CTRL_EMPTY, new_b + AHM_HL_CTRL_PAD);
+            memset(new_ctrl, AHM_HL_CTRL_EMPTY, new_b + AHM_HL_CTRL_PAD);
 
             value_type *old_values = _values;
             u8 *old_ctrl = _ctrl;
@@ -431,7 +433,7 @@ namespace acul::detail
             const u32 G = (u32)((_num_buckets + (1u << GSHIFT) - 1u) >> GSHIFT);
 
             u32 *free_masks = alloc_n<u32>(G);
-            std::memset(free_masks, 0xFF, sizeof(u32) * G);
+            memset(free_masks, 0xFF, sizeof(u32) * G);
             const u32 rem = _num_buckets & 31;
             if (rem) free_masks[G - 1] = (rem == 32) ? 0xFFFFFFFFu : ((1u << rem) - 1u);
 
@@ -443,8 +445,8 @@ namespace acul::detail
                     if (c == AHM_HL_CTRL_EMPTY) continue;
 
                     value_type kv;
-                    if constexpr (std::is_trivially_copyable_v<value_type>) kv = old_values[i];
-                    else kv = std::move(old_values[i]);
+                    if constexpr (is_trivially_copyable_v<value_type>) kv = old_values[i];
+                    else kv = acul::move(old_values[i]);
 
                     const u64 hphi = hash_mixed(Traits::get_key(kv));
                     const u8 h2 = h2_from(hphi);
@@ -460,8 +462,8 @@ namespace acul::detail
                         const u32 off = ctz32(m);
                         free_masks[g] &= ~(1u << off);
                         const u32 j = (g << GSHIFT) | off;
-                        if constexpr (std::is_trivially_copyable_v<value_type>) _values[j] = kv;
-                        else ::new ((void *)&_values[j]) value_type(std::move(kv));
+                        if constexpr (is_trivially_copyable_v<value_type>) _values[j] = kv;
+                        else ::new ((void *)&_values[j]) value_type(acul::move(kv));
                         set_ctrl(j, h2);
                         ++inserted;
                         continue;
@@ -476,8 +478,8 @@ namespace acul::detail
                             const u32 off = ctz32(mm);
                             free_masks[gg] = (mm & (mm - 1u));
                             const u32 j = (gg << GSHIFT) | off;
-                            if constexpr (std::is_trivially_copyable_v<value_type>) _values[j] = kv;
-                            else ::new ((void *)&_values[j]) value_type(std::move(kv));
+                            if constexpr (is_trivially_copyable_v<value_type>) _values[j] = kv;
+                            else ::new ((void *)&_values[j]) value_type(acul::move(kv));
                             set_ctrl(j, h2);
                             ++inserted;
                             break;
@@ -485,7 +487,7 @@ namespace acul::detail
                     }
                 }
 
-                if (_allocation) Allocator::deallocate(_allocation);
+                if (_allocation) Alloc::deallocate(_allocation);
             }
             _allocation = new_raw;
             _num_filled = inserted;
@@ -499,36 +501,36 @@ namespace acul::detail
 
         ACUL_FORCEINLINE pair<iterator, bool> emplace(value_type &&kv)
         {
-            return emplace_impl(Traits::get_key(kv), [this, vv = std::move(kv)](u32 i) mutable {
-                ::new ((void *)&_values[i]) value_type(std::move(vv));
+            return emplace_impl(Traits::get_key(kv), [this, vv = acul::move(kv)](u32 i) mutable {
+                ::new ((void *)&_values[i]) value_type(acul::move(vv));
             });
         }
 
         template <class KK, class... Args>
         pair<iterator, bool> emplace(KK &&k, Args &&...args)
         {
-            if constexpr (std::is_same_v<mapped_type, std::false_type>)
+            if constexpr (acul::is_same_v<mapped_type, acul::false_type>)
             {
 #if __cplusplus >= 202002L
-                value_type val{std::forward<KK>(k), std::forward<Args>(args)...};
+                value_type val{acul::forward<KK>(k), acul::forward<Args>(args)...};
                 const auto key = Traits::get_key(val);
-                return emplace_impl(key, [this, v = std::move(val)](u32 i) mutable {
-                    ::new ((void *)&_values[i]) value_type(std::move(v));
+                return emplace_impl(key, [this, v = acul::move(val)](u32 i) mutable {
+                    ::new ((void *)&_values[i]) value_type(acul::move(v));
                 });
 #else
-                auto kk = std::forward<KK>(k);
-                auto tup = std::forward_as_tuple(std::forward<Args>(args)...);
+                auto kk = acul::forward<KK>(k);
+                auto tup = acul::forward_as_tuple(acul::forward<Args>(args)...);
 
                 value_type val_tmp = [&] {
                     value_type v{};
-                    std::apply([&](auto &&...aa) { v = value_type{std::move(kk), std::forward<decltype(aa)>(aa)...}; },
-                               tup);
+                    acul::apply(
+                        [&](auto &&...aa) { v = value_type{acul::move(kk), acul::forward<decltype(aa)>(aa)...}; }, tup);
                     return v;
                 }();
 
                 const auto key = Traits::get_key(val_tmp);
-                return emplace_impl(key, [this, v = std::move(val_tmp)](u32 i) mutable {
-                    ::new ((void *)&_values[i]) value_type(std::move(v));
+                return emplace_impl(key, [this, v = acul::move(val_tmp)](u32 i) mutable {
+                    ::new ((void *)&_values[i]) value_type(acul::move(v));
                 });
 #endif
             }
@@ -536,20 +538,21 @@ namespace acul::detail
             {
                 const key_type &key = k;
 #if __cplusplus >= 202002L
-                auto kk = std::forward<KK>(k);
-                return emplace_impl(key, [this, kk = std::move(kk), ... aa = std::forward<Args>(args)](u32 i) mutable {
-                    ::new ((void *)&_values[i]) value_type{std::move(kk), mapped_type(std::move(aa)...)};
-                });
+                auto kk = acul::forward<KK>(k);
+                return emplace_impl(
+                    key, [this, kk = acul::move(kk), ... aa = acul::forward<Args>(args)](u32 i) mutable {
+                        ::new ((void *)&_values[i]) value_type{acul::move(kk), mapped_type(acul::move(aa)...)};
+                    });
 #else
-                auto kk = std::forward<KK>(k);
-                auto tup = std::forward_as_tuple(std::forward<Args>(args)...);
-                return emplace_impl(key, [this, kk = std::move(kk), tup = std::move(tup)](u32 i) mutable {
-                    std::apply(
+                auto kk = acul::forward<KK>(k);
+                auto tup = acul::forward_as_tuple(acul::forward<Args>(args)...);
+                return emplace_impl(key, [this, kk = acul::move(kk), tup = acul::move(tup)](u32 i) mutable {
+                    acul::apply(
                         [&](auto &&...aa) {
                             ::new ((void *)&_values[i])
-                                value_type{std::move(kk), mapped_type(std::forward<decltype(aa)>(aa)...)};
+                                value_type{acul::move(kk), mapped_type(acul::forward<decltype(aa)>(aa)...)};
                         },
-                        std::move(tup));
+                        acul::move(tup));
                 });
 #endif
             }
@@ -560,7 +563,7 @@ namespace acul::detail
             const size_type i0 = bucket(key);
             if (i0 >= _num_buckets) return 0;
 
-            if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i0].~value_type();
+            if constexpr (!is_trivially_destructible_v<value_type>) _values[i0].~value_type();
 
             _ctrl[i0] = AHM_HL_CTRL_EMPTY;
             if (i0 < AHM_HL_GROUP_SIZE) _ctrl[_num_buckets + i0] = AHM_HL_CTRL_EMPTY;
@@ -582,8 +585,8 @@ namespace acul::detail
                 if (dist >= gap)
                 {
                     const u8 tag = h2_from(hphi);
-                    ::new ((void *)&_values[hole]) value_type(std::move(_values[i]));
-                    if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i].~value_type();
+                    ::new ((void *)&_values[hole]) value_type(acul::move(_values[i]));
+                    if constexpr (!is_trivially_destructible_v<value_type>) _values[i].~value_type();
 
                     set_ctrl(hole, tag);
                     _ctrl[i] = AHM_HL_CTRL_EMPTY;
@@ -601,7 +604,7 @@ namespace acul::detail
             const size_type i0 = pos._idx;
             if (i0 >= _num_buckets) return end();
 
-            if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i0].~value_type();
+            if constexpr (!is_trivially_destructible_v<value_type>) _values[i0].~value_type();
 
             _ctrl[i0] = AHM_HL_CTRL_EMPTY;
             if (i0 < AHM_HL_GROUP_SIZE) _ctrl[_num_buckets + i0] = AHM_HL_CTRL_EMPTY;
@@ -623,8 +626,8 @@ namespace acul::detail
                 if (dist >= gap)
                 {
                     const u8 tag = h2_from(hphi);
-                    ::new ((void *)&_values[hole]) value_type(std::move(_values[i]));
-                    if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i].~value_type();
+                    ::new ((void *)&_values[hole]) value_type(acul::move(_values[i]));
+                    if constexpr (!is_trivially_destructible_v<value_type>) _values[i].~value_type();
 
                     set_ctrl(hole, tag);
                     _ctrl[i] = AHM_HL_CTRL_EMPTY;
@@ -705,7 +708,7 @@ namespace acul::detail
         const_iterator end() const noexcept { return cend(); }
         const_iterator cend() const noexcept { return const_iterator(this, _num_buckets); }
 
-        template <class K = key_type, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class K = key_type, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         mapped_type &at(const key_type &key)
         {
             size_type idx = bucket(key);
@@ -713,7 +716,7 @@ namespace acul::detail
             return _values[idx].second;
         }
 
-        template <class K = key_type, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class K = key_type, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         const mapped_type &at(const key_type &key) const
         {
             size_type idx = bucket(key);
@@ -721,45 +724,45 @@ namespace acul::detail
             return _values[idx].second;
         }
 
-        template <class K = key_type, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class K = key_type, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         mapped_type &operator[](const key_type &key)
         {
             auto res = emplace(key, mapped_type{});
             return res.first->second;
         }
 
-        template <class K = key_type, class = std::enable_if<std::is_same_v<pair<key_type, mapped_type>, value_type>>>
+        template <class K = key_type, class = acul::enable_if<acul::is_same_v<pair<key_type, mapped_type>, value_type>>>
         mapped_type &operator[](key_type &&key)
         {
-            auto res = emplace(std::move(key), mapped_type{});
+            auto res = emplace(acul::move(key), mapped_type{});
             return res.first->second;
         }
 
         void clear() noexcept
         {
-            if constexpr (!std::is_trivially_destructible_v<value_type>)
+            if constexpr (!is_trivially_destructible_v<value_type>)
             {
                 for (size_type i = 0; i < _num_buckets; ++i)
                     if (_ctrl[i] < AHM_HL_CTRL_EMPTY) _values[i].~value_type();
             }
-            std::memset(_ctrl, AHM_HL_CTRL_EMPTY, size_t(_num_buckets + AHM_HL_GROUP_SIZE) * sizeof(u8));
+            memset(_ctrl, AHM_HL_CTRL_EMPTY, size_t(_num_buckets + AHM_HL_GROUP_SIZE) * sizeof(u8));
             _num_filled = 0;
         }
 
         pair<iterator, bool> insert(const value_type &x) { return emplace(x); }
 
-        pair<iterator, bool> insert(value_type &&x) { return emplace(std::move(x)); }
+        pair<iterator, bool> insert(value_type &&x) { return emplace(acul::move(x)); }
 
-        template <class P, class = std::enable_if_t<std::is_constructible<value_type, P &&>::value>>
+        template <class P, class = enable_if_t<is_constructible<value_type, P &&>::value>>
         pair<iterator, bool> insert(P &&p)
         {
-            value_type v(std::forward<P>(p));
-            return insert(std::move(v));
+            value_type v(acul::forward<P>(p));
+            return insert(acul::move(v));
         }
 
         iterator insert(const_iterator /*hint*/, const value_type &x) { return insert(x).first; }
 
-        iterator insert(const_iterator /*hint*/, value_type &&x) { return insert(std::move(x)).first; }
+        iterator insert(const_iterator /*hint*/, value_type &&x) { return insert(acul::move(x)).first; }
 
         template <class InputIt>
         void insert(InputIt first, InputIt last)
@@ -767,7 +770,7 @@ namespace acul::detail
             for (; first != last; ++first) emplace(*first);
         }
 
-        void insert(std::initializer_list<value_type> ilist)
+        void insert(acul::initializer_list<value_type> ilist)
         {
             for (const auto &kv : ilist) emplace(kv);
         }
@@ -778,10 +781,10 @@ namespace acul::detail
             auto it = find(key);
             if (it != end())
             {
-                it->second = std::forward<M>(obj);
+                it->second = acul::forward<M>(obj);
                 return {it, false};
             }
-            return emplace(key, std::forward<M>(obj));
+            return emplace(key, acul::forward<M>(obj));
         }
 
         template <class M>
@@ -790,28 +793,28 @@ namespace acul::detail
             auto it = find(key);
             if (it != end())
             {
-                it->second = std::forward<M>(obj);
+                it->second = acul::forward<M>(obj);
                 return {it, false};
             }
 
-            return emplace(std::move(key), std::forward<M>(obj));
+            return emplace(acul::move(key), acul::forward<M>(obj));
         }
 
         template <class M>
         iterator insert_or_assign(const_iterator /*hint*/, const key_type &key, M &&obj)
         {
-            return insert_or_assign(key, std::forward<M>(obj)).first;
+            return insert_or_assign(key, acul::forward<M>(obj)).first;
         }
 
         template <class M>
         iterator insert_or_assign(const_iterator /*hint*/, key_type &&key, M &&obj)
         {
-            return insert_or_assign(std::move(key), std::forward<M>(obj)).first;
+            return insert_or_assign(acul::move(key), acul::forward<M>(obj)).first;
         }
 
         void swap(raw_hl_hashtable &other) noexcept
         {
-            using std::swap;
+            using acul::swap;
             swap(_allocation, other._allocation);
             swap(_values, other._values);
             swap(_ctrl, other._ctrl);
@@ -821,16 +824,16 @@ namespace acul::detail
             swap(_log2b, other._log2b);
         }
 
-        std::optional<value_type> extract(const key_type &key)
+        optional<value_type> extract(const key_type &key)
         {
             const size_type i0 = bucket(key);
-            if (i0 >= _num_buckets) return std::nullopt;
+            if (i0 >= _num_buckets) return acul::nullopt;
 
-            std::optional<value_type> out;
-            if constexpr (std::is_trivially_copyable_v<value_type>) out.emplace(_values[i0]);
-            else out.emplace(std::move(_values[i0]));
+            optional<value_type> out;
+            if constexpr (is_trivially_copyable_v<value_type>) out.emplace(_values[i0]);
+            else out.emplace(acul::move(_values[i0]));
 
-            if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i0].~value_type();
+            if constexpr (!is_trivially_destructible_v<value_type>) _values[i0].~value_type();
 
             _ctrl[i0] = AHM_HL_CTRL_EMPTY;
             if (i0 < AHM_HL_GROUP_SIZE) _ctrl[_num_buckets + i0] = AHM_HL_CTRL_EMPTY;
@@ -852,8 +855,8 @@ namespace acul::detail
                 if (dist >= gap)
                 {
                     const u8 tag = h2_from(hphi);
-                    ::new ((void *)&_values[hole]) value_type(std::move(_values[i]));
-                    if constexpr (!std::is_trivially_destructible_v<value_type>) _values[i].~value_type();
+                    ::new ((void *)&_values[hole]) value_type(acul::move(_values[i]));
+                    if constexpr (!is_trivially_destructible_v<value_type>) _values[i].~value_type();
 
                     set_ctrl(hole, tag);
                     _ctrl[i] = AHM_HL_CTRL_EMPTY;
@@ -878,7 +881,7 @@ namespace acul::detail
 
                 auto node = other.extract(k);
                 if (!node) continue;
-                emplace(std::move(*node));
+                emplace(acul::move(*node));
             }
         }
 
@@ -989,7 +992,7 @@ namespace acul::detail
             const size_t bytes_values = size_t(buckets) * sizeof(value_type);
             const size_t bytes_ctrl = size_t(buckets + AHM_HL_CTRL_PAD) * sizeof(u8);
 
-            _allocation = Allocator::allocate(bytes_values + bytes_ctrl);
+            _allocation = Alloc::allocate(bytes_values + bytes_ctrl);
             _values = reinterpret_cast<value_type *>(_allocation);
             _ctrl = reinterpret_cast<u8 *>(_allocation + bytes_values);
 
@@ -1042,7 +1045,7 @@ namespace acul::detail
                 {
                     const u32 off = ctz32(e);
                     const u32 i = (base0 + off) & _mask;
-                    std::forward<ConstructAt>(construct_at)(i);
+                    acul::forward<ConstructAt>(construct_at)(i);
                     set_ctrl(i, h2);
                     ++_num_filled;
                     return {iterator(this, i), true};
@@ -1051,7 +1054,7 @@ namespace acul::detail
                 {
                     const u32 off = ctz32(e1);
                     const u32 i = (base1 + off) & _mask;
-                    std::forward<ConstructAt>(construct_at)(i);
+                    acul::forward<ConstructAt>(construct_at)(i);
                     set_ctrl(i, h2);
                     ++_num_filled;
                     return {iterator(this, i), true};

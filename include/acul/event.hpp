@@ -4,6 +4,7 @@
 #include "hash/hashmap.hpp"
 #include "scalars.hpp"
 #include "type_traits.hpp"
+#include "utility.hpp"
 #include "vector.hpp"
 
 namespace acul::events
@@ -32,8 +33,8 @@ namespace acul::events
     public:
         T data;
 
-        template <typename U, typename = std::enable_if_t<!std::is_same_v<std::decay_t<U>, data_event>>>
-        explicit data_event(u64 id, U &&data) : event(id), data(std::forward<U>(data))
+        template <typename U, typename = acul::enable_if_t<!acul::is_same_v<acul::decay_t<U>, data_event>>>
+        explicit data_event(u64 id, U &&data) : event(id), data(acul::forward<U>(data))
         {
         }
 
@@ -56,7 +57,7 @@ namespace acul::events
         unique_function<void(E &)> _listener;
 
     public:
-        explicit listener(unique_function<void(E &)> listener) : _listener(std::move(listener)) {}
+        explicit listener(unique_function<void(E &)> listener) : _listener(acul::move(listener)) {}
 
         // Invokes the listener function with the event.
         void invoke(E &event) { _listener(event); }
@@ -198,7 +199,7 @@ namespace acul::events
         vector<event_node> _nodes;
     };
 
-    template <class E, typename = std::enable_if_t<std::is_base_of_v<event, E>>, typename... Args>
+    template <class E, typename = enable_if_t<is_base_of_v<event, E>>, typename... Args>
     inline void dispatch_event_group(event_group *eg, E &e)
     {
         if (!eg) return;
@@ -209,7 +210,7 @@ namespace acul::events
     inline void dispatch_event_group(event_group *eg, Args &&...args)
     {
         if (!eg) return;
-        E e(std::forward<Args>(args)...);
+        E e(acul::forward<Args>(args)...);
         eg->template dispatch<E>(e);
     }
 
@@ -226,8 +227,8 @@ namespace acul::events
         template <class E>
         iterator add_listener(void *owner, u64 id, unique_function<void(E &)> &&fn, int priority = 5)
         {
-            static_assert(std::is_base_of_v<event, E>, "E must inherit event");
-            auto *L = alloc<listener<E>>(std::move(fn));
+            static_assert(is_base_of_v<event, E>, "E must inherit event");
+            auto *L = alloc<listener<E>>(acul::move(fn));
             auto *eg = ensure(id);
             eg->template add<E>(owner, L, priority);
             return iterator{id, priority, L};
@@ -237,15 +238,15 @@ namespace acul::events
         void bind_event(void *owner, u64 id, Listener &&fn, int priority = 5)
         {
             using arg_t = typename acul::lambda_arg_traits<Listener>::argument_type;
-            using E = std::remove_reference_t<arg_t>;
-            static_assert(std::is_base_of<event, E>::value, "event type must inherit from event");
-            (void)add_listener<E>(owner, id, unique_function<void(E &)>(std::forward<Listener>(fn)), priority);
+            using E = remove_reference_t<arg_t>;
+            static_assert(is_base_of<event, E>::value, "event type must inherit from event");
+            (void)add_listener<E>(owner, id, unique_function<void(E &)>(acul::forward<Listener>(fn)), priority);
         }
 
         template <typename Listener>
-        inline void bind_event(void *owner, std::initializer_list<u64> ids, Listener &&fn, int priority = 5)
+        inline void bind_event(void *owner, initializer_list<u64> ids, Listener &&fn, int priority = 5)
         {
-            for (auto id : ids) bind_event(owner, id, std::forward<Listener>(fn), priority);
+            for (auto id : ids) bind_event(owner, id, acul::forward<Listener>(fn), priority);
         }
 
         bool exist(u64 id) const
@@ -265,7 +266,7 @@ namespace acul::events
             return (it != _slots.end()) ? it->second : nullptr;
         }
 
-        template <class E, std::enable_if_t<std::is_base_of_v<event, E>, int> = 0>
+        template <class E, enable_if_t<is_base_of_v<event, E>, int> = 0>
         void dispatch(E &e)
         {
             auto it = _slots.find(e.id);
@@ -280,13 +281,13 @@ namespace acul::events
         template <typename T>
         inline void dispatch(u64 id, T &&data)
         {
-            data_event<std::decay_t<T>> e{id, std::forward<T>(data)};
+            data_event<acul::decay_t<T>> e{id, acul::forward<T>(data)};
             dispatch(e);
         }
-        template <typename E, typename = std::enable_if_t<std::is_base_of_v<event, E>>, typename... Args>
+        template <typename E, typename = enable_if_t<is_base_of_v<event, E>>, typename... Args>
         inline void dispatch(Args &&...args)
         {
-            E e(std::forward<Args>(args)...);
+            E e(acul::forward<Args>(args)...);
             dispatch(e);
         }
 

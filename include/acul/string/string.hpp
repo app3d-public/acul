@@ -3,6 +3,7 @@
 
 #include "../exception/exception.hpp"
 #include "../fwd/string.hpp"
+#include "../iterator.hpp"
 #include "base.hpp"
 #include "detail/string_hash.hpp"
 #include "string_view.hpp"
@@ -14,22 +15,22 @@
 
 namespace acul
 {
-    template <typename T, typename Allocator>
+    template <typename T, typename Alloc>
     class basic_string
     {
     public:
         using size_type = size_t;
         using self_view = basic_string_view<T>;
-        using pointer = typename Allocator::pointer;
-        using const_pointer = typename Allocator::const_pointer;
+        using pointer = typename Alloc::pointer;
+        using const_pointer = typename Alloc::const_pointer;
         using value_type = T;
         using reference = T &;
         using const_reference = const T &;
 
         using iterator = pointer;
         using const_iterator = const_pointer;
-        using reverse_iterator = std::reverse_iterator<iterator>;
-        using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+        using reverse_iterator = acul::reverse_iterator<iterator>;
+        using const_reverse_iterator = acul::reverse_iterator<const_iterator>;
 
         enum : size_type
         {
@@ -43,15 +44,14 @@ namespace acul
         {
         }
 
-        template <typename U,
-                  typename = std::enable_if_t<std::is_same_v<U, const_pointer> || std::is_same_v<U, pointer>>>
+        template <typename U, typename = enable_if_t<is_same_v<U, const_pointer> || is_same_v<U, pointer>>>
         basic_string(U ptr) noexcept
         {
             size_type capacity = null_terminated_length(ptr);
             if (capacity >= _sso_size)
             {
                 _lalloc.cap = capacity + 1;
-                _lalloc.ptr = Allocator::allocate(_lalloc.cap);
+                _lalloc.ptr = Alloc::allocate(_lalloc.cap);
                 memcpy(_lalloc.ptr, ptr, _lalloc.cap * sizeof(value_type));
                 _salloc.size.alloc_flags = ALLOC_HEAP;
                 _lalloc.size.data = capacity;
@@ -64,9 +64,8 @@ namespace acul
             }
         }
 
-        template <typename U,
-                  typename = std::enable_if_t<!std::is_same_v<std::decay_t<U>, basic_string> &&
-                                              !std::is_same_v<std::decay_t<U>, const T *> && is_string_like_v<T, U>>>
+        template <typename U, typename = enable_if_t<!is_same_v<decay_t<U>, basic_string> &&
+                                                     !is_same_v<decay_t<U>, const T *> && is_string_like_v<T, U>>>
         explicit basic_string(const U &t) noexcept : basic_string(t.data(), t.size())
         {
         }
@@ -89,7 +88,7 @@ namespace acul
                     _salloc.size.alloc_flags = ALLOC_HEAP;
                     _lalloc.size.data = other._lalloc.size.data;
                     _lalloc.cap = other._lalloc.cap;
-                    _lalloc.ptr = Allocator::allocate(other._lalloc.cap);
+                    _lalloc.ptr = Alloc::allocate(other._lalloc.cap);
                     if (_lalloc.ptr) memcpy(_lalloc.ptr, other._lalloc.ptr, _lalloc.cap * sizeof(value_type));
                     break;
                 default:
@@ -104,7 +103,7 @@ namespace acul
                 _salloc.size.alloc_flags = ALLOC_HEAP;
                 _lalloc.size.data = len;
                 _lalloc.cap = len + 1;
-                _lalloc.ptr = Allocator::allocate(_lalloc.cap);
+                _lalloc.ptr = Alloc::allocate(_lalloc.cap);
                 memcpy(_lalloc.ptr, str, len * sizeof(value_type));
                 _lalloc.ptr[len] = '\0';
             }
@@ -124,10 +123,10 @@ namespace acul
                 _salloc.size.alloc_flags = ALLOC_HEAP;
                 _lalloc.size.data = len;
                 _lalloc.cap = len + 1;
-                _lalloc.ptr = Allocator::allocate(_lalloc.cap);
+                _lalloc.ptr = Alloc::allocate(_lalloc.cap);
 
-                if constexpr (std::is_integral_v<value_type> && sizeof(value_type) == 1)
-                    std::memset(_lalloc.ptr, static_cast<unsigned char>(ch), static_cast<size_t>(len));
+                if constexpr (is_integral_v<value_type> && sizeof(value_type) == 1)
+                    memset(_lalloc.ptr, static_cast<unsigned char>(ch), static_cast<size_t>(len));
                 else
                     for (size_t i = 0; i < len; ++i) _lalloc.ptr[i] = ch;
                 _lalloc.ptr[len] = 0;
@@ -136,8 +135,8 @@ namespace acul
             {
                 _salloc.size.alloc_flags = ALLOC_STACK;
                 _salloc.size.data = len;
-                if constexpr (std::is_integral_v<value_type> && sizeof(value_type) == 1)
-                    std::memset(_salloc.data, static_cast<unsigned char>(ch), static_cast<size_t>(len));
+                if constexpr (is_integral_v<value_type> && sizeof(value_type) == 1)
+                    memset(_salloc.data, static_cast<unsigned char>(ch), static_cast<size_t>(len));
                 else
                     for (size_t i = 0; i < len; ++i) _salloc.data[i] = ch;
                 _salloc.data[len] = 0;
@@ -147,7 +146,7 @@ namespace acul
         template <typename InputIt>
         basic_string(InputIt first, InputIt last) noexcept
         {
-            size_type new_size = static_cast<size_type>(std::distance(first, last));
+            size_type new_size = static_cast<size_type>(distance(first, last));
             if (new_size < _sso_size)
             {
                 memcpy(_salloc.data, &(*first), new_size * sizeof(value_type));
@@ -157,7 +156,7 @@ namespace acul
             }
             else
             {
-                _lalloc.ptr = Allocator::allocate(new_size + 1);
+                _lalloc.ptr = Alloc::allocate(new_size + 1);
                 memcpy(_lalloc.ptr, &(*first), new_size * sizeof(value_type));
                 _lalloc.ptr[new_size] = 0;
                 _salloc.size.alloc_flags = ALLOC_HEAP;
@@ -188,7 +187,7 @@ namespace acul
 
         ~basic_string()
         {
-            if (_salloc.size.alloc_flags == ALLOC_HEAP) Allocator::deallocate(_lalloc.ptr);
+            if (_salloc.size.alloc_flags == ALLOC_HEAP) Alloc::deallocate(_lalloc.ptr);
         }
 
         basic_string &operator=(const basic_string &other) noexcept
@@ -197,7 +196,7 @@ namespace acul
             u8 self_alloc = _salloc.size.alloc_flags;
             if (other._salloc.size.alloc_flags == ALLOC_RDATA)
             {
-                if (self_alloc == ALLOC_HEAP) Allocator::deallocate(_lalloc.ptr);
+                if (self_alloc == ALLOC_HEAP) Alloc::deallocate(_lalloc.ptr);
                 _lalloc.ptr = other._lalloc.ptr;
                 _lalloc.size = other._lalloc.size;
                 _lalloc.cap = other._lalloc.cap;
@@ -206,7 +205,7 @@ namespace acul
             }
             if (other._salloc.size.alloc_flags == ALLOC_STACK)
             {
-                if (self_alloc == ALLOC_HEAP) Allocator::deallocate(_lalloc.ptr);
+                if (self_alloc == ALLOC_HEAP) Alloc::deallocate(_lalloc.ptr);
                 _salloc.size = other._salloc.size;
                 memcpy(_salloc.data, other._salloc.data, (other._salloc.size.data + 1) * sizeof(value_type));
                 return *this;
@@ -233,7 +232,7 @@ namespace acul
         basic_string &operator=(basic_string &&other) noexcept
         {
             if (this == &other) return *this;
-            if (_salloc.size.alloc_flags == ALLOC_HEAP) Allocator::deallocate(_lalloc.ptr);
+            if (_salloc.size.alloc_flags == ALLOC_HEAP) Alloc::deallocate(_lalloc.ptr);
             switch (other._salloc.size.alloc_flags)
             {
                 case ALLOC_STACK:
@@ -273,7 +272,7 @@ namespace acul
         constexpr int compare(size_type pos, size_type len, const basic_string &str, size_type subpos,
                               size_type sublen = npos) const
         {
-            return compare(pos, len, str.c_str() + subpos, std::min(sublen, str.size() - subpos));
+            return compare(pos, len, str.c_str() + subpos, acul::min(sublen, str.size() - subpos));
         }
 
         constexpr int compare(const_pointer s) const
@@ -290,7 +289,7 @@ namespace acul
         {
             size_type size = this->size();
             if (pos > size) throw out_of_range(size, pos);
-            size_type compare_len = std::min(len, size - pos);
+            size_type compare_len = acul::min(len, size - pos);
             return compare_string(c_str() + pos, compare_len, s, n);
         }
 
@@ -300,23 +299,23 @@ namespace acul
             auto alloc = _salloc.size.alloc_flags;
             auto other_alloc = other._salloc.size.alloc_flags;
 
-            if (alloc == ALLOC_STACK && other_alloc == ALLOC_STACK) std::swap(_salloc, other._salloc);
-            else if (alloc != ALLOC_STACK && other_alloc != ALLOC_STACK) std::swap(_lalloc, other._lalloc);
+            if (alloc == ALLOC_STACK && other_alloc == ALLOC_STACK) acul::swap(_salloc, other._salloc);
+            else if (alloc != ALLOC_STACK && other_alloc != ALLOC_STACK) acul::swap(_lalloc, other._lalloc);
             else
             {
                 if (alloc == ALLOC_STACK)
                 {
                     alloc_long_t temp = other._lalloc;
-                    other._lalloc = std::move(_lalloc);
+                    other._lalloc = acul::move(_lalloc);
                     _lalloc = temp;
-                    std::swap(_salloc.size, other._salloc.size);
+                    acul::swap(_salloc.size, other._salloc.size);
                 }
                 else
                 {
                     alloc_short_t temp = other._salloc;
-                    other._salloc = std::move(_salloc);
+                    other._salloc = acul::move(_salloc);
                     _salloc = temp;
-                    std::swap(_lalloc.size, other._lalloc.size);
+                    acul::swap(_lalloc.size, other._lalloc.size);
                 }
             }
         }
@@ -496,7 +495,7 @@ namespace acul
 
         void clear() noexcept
         {
-            if (_salloc.size.alloc_flags == ALLOC_HEAP) Allocator::deallocate(_lalloc.ptr);
+            if (_salloc.size.alloc_flags == ALLOC_HEAP) Alloc::deallocate(_lalloc.ptr);
             memset(_salloc.data, 0, _sso_size);
             _salloc.size.alloc_flags = ALLOC_STACK;
             _salloc.size.data = 0;
@@ -507,7 +506,7 @@ namespace acul
         basic_string substr(size_type pos, size_type len = npos) const noexcept
         {
             if (pos >= size()) return basic_string();
-            return basic_string(c_str() + pos, std::min(len, size() - pos));
+            return basic_string(c_str() + pos, acul::min(len, size() - pos));
         }
 
         inline size_type find(value_type ch, size_type pos = 0) const noexcept
@@ -563,8 +562,7 @@ namespace acul
         }
 
         template <typename S,
-                  std::enable_if_t<is_string_like_v<value_type, S> && !std::is_convertible_v<const S &, const_pointer>,
-                                   int> = 0>
+                  enable_if_t<is_string_like_v<value_type, S> && !is_convertible_v<const S &, const_pointer>, int> = 0>
         inline size_type rfind(const S &needle, size_type pos = npos) const noexcept
         {
             return rfind(needle.data(), pos, static_cast<size_type>(needle.size()));
@@ -576,7 +574,7 @@ namespace acul
             if (pos > old_size) return *this;
 
             const_pointer old_data = c_str();
-            size_type actual_len = std::min(len, old_size - pos);
+            size_type actual_len = acul::min(len, old_size - pos);
             size_type new_size = old_size - actual_len + str.size();
 
             u8 alloc = _salloc.size.alloc_flags;
@@ -744,7 +742,7 @@ namespace acul
             return append(first, last);
         }
 
-        basic_string &assign(std::initializer_list<value_type> il)
+        basic_string &assign(initializer_list<value_type> il)
         {
             clear();
             return append(il.begin(), il.end());
@@ -820,7 +818,7 @@ namespace acul
 
         reference at(size_type index)
         {
-            if (index >= size()) throw acul::out_of_range(capacity(), index);
+            if (index >= size()) throw out_of_range(capacity(), index);
             return this->operator[](index);
         }
 
@@ -891,8 +889,7 @@ namespace acul
             }
 
             size_type new_capacity = get_growth_size(old_capacity, required_capacity);
-            pointer new_ptr =
-                old_ptr ? Allocator::reallocate(old_ptr, new_capacity) : Allocator::allocate(new_capacity);
+            pointer new_ptr = old_ptr ? Alloc::reallocate(old_ptr, new_capacity) : Alloc::allocate(new_capacity);
             if (!new_ptr) return false;
             if (!old_ptr) memcpy(new_ptr, old_data, (old_size + 1) * sizeof(value_type));
 
@@ -904,27 +901,27 @@ namespace acul
         }
     };
 
-    template <typename T, typename Allocator>
-    basic_string<T, Allocator> operator+(const T *lhs, const basic_string<T, Allocator> &rhs)
+    template <typename T, typename Alloc>
+    basic_string<T, Alloc> operator+(const T *lhs, const basic_string<T, Alloc> &rhs)
     {
-        return basic_string<T, Allocator>(lhs) + rhs;
+        return basic_string<T, Alloc>(lhs) + rhs;
     }
 
 #if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907
-    template <typename T, typename Allocator>
-    constexpr auto operator<=>(const basic_string<T, Allocator> &lhs, const basic_string<T, Allocator> &rhs) noexcept
+    template <typename T, typename Alloc>
+    constexpr auto operator<=>(const basic_string<T, Alloc> &lhs, const basic_string<T, Alloc> &rhs) noexcept
     {
         return compare_string(lhs.c_str(), lhs.size(), rhs.c_str(), rhs.size());
     }
 
-    template <typename T, typename Allocator>
-    constexpr auto operator<=>(const basic_string<T, Allocator> &lhs, basic_string_view<T> rhs) noexcept
+    template <typename T, typename Alloc>
+    constexpr auto operator<=>(const basic_string<T, Alloc> &lhs, basic_string_view<T> rhs) noexcept
     {
         return compare_string(lhs.c_str(), lhs.size(), rhs.data(), rhs.size());
     }
 
-    template <typename T, typename Allocator>
-    constexpr auto operator<=>(basic_string_view<T> lhs, const basic_string<T, Allocator> &rhs) noexcept
+    template <typename T, typename Alloc>
+    constexpr auto operator<=>(basic_string_view<T> lhs, const basic_string<T, Alloc> &rhs) noexcept
     {
         return compare_string(lhs.data(), lhs.size(), rhs.c_str(), rhs.size());
     }
@@ -1029,10 +1026,10 @@ namespace acul
 
 namespace std
 {
-    template <typename T, typename Allocator>
-    struct hash<acul::basic_string<T, Allocator>>
+    template <typename T, typename Alloc>
+    struct hash<acul::basic_string<T, Alloc>>
     {
-        size_t operator()(const acul::basic_string<T, Allocator> &s) const noexcept
+        size_t operator()(const acul::basic_string<T, Alloc> &s) const noexcept
         {
             const char *bytes = reinterpret_cast<const char *>(s.data());
             size_t len = s.size() * sizeof(T);

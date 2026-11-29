@@ -21,7 +21,7 @@ void test_event()
     assert(e1 == event(0x3FBC359786F6B8AF));
 
     // Hash
-    assert(std::hash<events::event>{}(e1) == 0x3FBC359786F6B8AF);
+    assert(hash<events::event>{}(e1) == 0x3FBC359786F6B8AF);
 
     // make_pre_event_id / make_post_event_id
     u64 id = 10;

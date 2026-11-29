@@ -1,3 +1,4 @@
+#include <acul/algorithm.hpp>
 #include <acul/list.hpp>
 #include <acul/string/string.hpp>
 #include <acul/string/utils.hpp>
@@ -29,7 +30,7 @@ void test_list_it()
 {
     acul::list<acul::string> s0;
     for (int i = 0; i < 10; ++i) s0.push_back("t" + acul::to_string(i));
-    auto it = std::find_if(s0.begin(), s0.end(), [](const acul::string &str) { return str == "t1"; });
+    auto it = acul::find_if(s0.begin(), s0.end(), [](const acul::string &str) { return str == "t1"; });
     assert(it != s0.end());
 }
 

@@ -1,3 +1,4 @@
+#include <acul/algorithm.hpp>
 #include <acul/exception/exception.hpp>
 #include <acul/exception/utils.hpp>
 #include <acul/hash/hashmap.hpp>
@@ -90,7 +91,7 @@ namespace acul
         if (fs::get_executable_path(main_module_path, PATH_MAX))
         {
             string str = (const char *)main_module_path;
-            main_module_it = std::find_if(module_table.begin(), module_table.end(),
+            main_module_it = acul::find_if(module_table.begin(), module_table.end(),
                                           [&str](const exec_module &module) { return module.path == str; });
         }
         out << "Stack trace:\n";

@@ -1,3 +1,4 @@
+#include <acul/utility.hpp>
 #include <acul/bin_stream.hpp>
 #include <acul/list.hpp>
 #include <acul/string/string.hpp>
@@ -104,7 +105,7 @@ void test_bin_stream_positioning()
     int val = 0;
     acul::vector<char> b;
     b.insert(b.end(), s.data(), s.data() + s.size());
-    acul::bin_stream r{std::move(b)};
+    acul::bin_stream r{acul::move(b)};
     r.read(val);
     assert(val == 1);
 

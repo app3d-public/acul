@@ -1,7 +1,7 @@
+#include <acul/math.hpp>
 #include <acul/string/utils.hpp>
+#include <acul/type_traits.hpp>
 #include <cassert>
-#include <cstdarg>
-#include <cmath>
 
 #ifdef _WIN32
     #include <winnls.h>
@@ -167,7 +167,7 @@ namespace acul
     {
         assert(buffer != nullptr && "buffer must not be null");
         assert(precision >= 0 && precision <= 9 && "precision must be between 0 and 9");
-        if (buffer_size < 2 || !std::isfinite(value)) return 0;
+        if (buffer_size < 2 || !acul::math::isfinite(value)) return 0;
 
         char *ptr = buffer;
         char *end = buffer + buffer_size;
@@ -234,16 +234,16 @@ namespace acul
     template <typename T>
     int decimal_to_string(T value, char *buffer)
     {
-        static_assert(std::is_integral_v<T>);
+        static_assert(acul::is_integral_v<T>);
 
-        using U = std::make_unsigned_t<T>;
+        using U = acul::make_unsigned_t<T>;
 
-        constexpr size_t max_digits = std::numeric_limits<U>::digits10 + 1;
+        constexpr size_t max_digits = acul::numeric_limits<U>::digits10 + 1;
 
         U unsigned_value;
         bool negative = false;
 
-        if constexpr (std::is_signed_v<T>)
+        if constexpr (acul::is_signed_v<T>)
         {
             if (value < 0)
             {
@@ -254,7 +254,7 @@ namespace acul
         }
         else unsigned_value = value;
 
-        char reverse[max_digits + (std::is_signed_v<T> ? 1 : 0)];
+        char reverse[max_digits + (acul::is_signed_v<T> ? 1 : 0)];
         char *end = reverse + sizeof(reverse);
         char *ptr = end;
 
@@ -267,7 +267,7 @@ namespace acul
         if (negative) *--ptr = '-';
 
         const size_t length = static_cast<size_t>(end - ptr);
-        std::memcpy(buffer, ptr, length);
+        memcpy(buffer, ptr, length);
         return static_cast<int>(length);
     }
 
@@ -320,7 +320,7 @@ namespace acul
 
         // Keep the hot loop unchanged for short numbers. Unsigned wraparound
         // is well-defined, so only long inputs need validation before publishing.
-        using bounds = std::numeric_limits<unsigned long long>;
+        using bounds = acul::numeric_limits<unsigned long long>;
         if (ptr - digits > bounds::digits10)
         {
             while (digits != ptr && *digits == '0') ++digits;
@@ -368,6 +368,280 @@ namespace acul
 
         value = result;
         str = ptr;
+        return true;
+    }
+
+    // Compare the input against the exact midpoint between low and its next
+    // binary64 neighbour. A midpoint needs at most 768 decimal digits.
+    static bool rounds_above_midpoint(const char *first, const char *end, int order, u64 low)
+    {
+        const int biased = static_cast<int>(low >> 52);
+        const u64 fraction = low & ((u64{1} << 52) - 1);
+        u64 mantissa = 2 * (biased ? (u64{1} << 52) + fraction : fraction) + 1;
+        const int shift = (biased ? biased - 1023 : -1022) - 53;
+        constexpr u32 base = 1000000000;
+        u32 words[86];
+        int used = 0;
+        do
+        {
+            words[used++] = mantissa % base;
+            mantissa /= base;
+        } while (mantissa);
+        const u32 factor = shift < 0 ? 5 : 2;
+        const int chunk = shift < 0 ? 12 : 29;
+        for (int left = shift < 0 ? -shift : shift; left > 0;)
+        {
+            const int step = min(left, chunk);
+            u32 multiplier = 1;
+            if (step == chunk) multiplier = shift < 0 ? 244140625u : (1u << 29);
+            else
+                for (int i = 0; i < step; ++i) multiplier *= factor;
+            u64 carry = 0;
+            for (int i = 0; i < used; ++i)
+            {
+                const u64 product = u64(words[i]) * multiplier + carry;
+                words[i] = product % base;
+                carry = product / base;
+            }
+            if (carry) words[used++] = static_cast<u32>(carry);
+            left -= step;
+        }
+        u32 divisor = 1;
+        int midpoint_order = 9 * (used - 1) + min(shift, 0);
+        while (words[used - 1] / divisor >= 10)
+        {
+            divisor *= 10;
+            ++midpoint_order;
+        }
+        if (order != midpoint_order) return order > midpoint_order;
+        while (used)
+        {
+            u32 word = words[--used];
+            while (divisor)
+            {
+                if (first != end && *first == '.') ++first;
+                const unsigned digit = first == end ? 0 : *first++ - '0';
+                if (digit != word / divisor) return digit > word / divisor;
+                word %= divisor;
+                divisor /= 10;
+            }
+            divisor = base / 10;
+        }
+        while (first != end)
+        {
+            const char ch = *first++;
+            if (ch != '.' && ch != '0') return true;
+        }
+        return (low & 1) != 0;
+    }
+
+#if defined(__SIZEOF_INT128__)
+    // Each entry is floor(2^(63 + bit_width(10^k)) / 10^k), k = 8, 16, ...
+    // The cached reciprocal is less than one unit below its exact value.
+    static bool scale_negative_decimal(u64 significand, int exponent, f64 &result)
+    {
+        static constexpr u64 reciprocal[] = {
+            0xabcc77118461cefcULL, 0xe69594bec44de15bULL, 0x9abe14cd44753b52ULL, 0xcfb11ead453994baULL,
+            0x8b61313bbabce2c6ULL, 0xbb127c53b17ec159ULL, 0xfb158592be068d2eULL, 0xa87fea27a539e9a5ULL,
+            0xe2280b6c20dd5232ULL, 0x97c560ba6b0919a5ULL, 0xcbb41ef979346bcaULL, 0x88b402f7fd75539bULL,
+            0xb77ada0617e3bbcbULL, 0xf64335bcf065d37dULL, 0xa54394fe1eedb8feULL, 0xddd0467c64bce4a0ULL,
+            0x94db483840b717efULL, 0xc7caba6e7c5382c8ULL, 0x8613fd0145877585ULL, 0xb3f4e093db73a093ULL,
+            0xf18899b1bc3f8ca1ULL, 0xa21727db38cb002fULL, 0xd98ddaee19068c76ULL, 0x91ff83775423cc06ULL,
+            0xc3f490aa77bd60fcULL, 0x8380dea93da4bc60ULL, 0xb080392cc4349decULL, 0xece53cec4a314ebdULL,
+            0x9efa548d26e5a6e1ULL, 0xd5605fcdcf32e1d6ULL, 0x8f31cc0937ae58d2ULL, 0xc0314325637a1939ULL,
+            0x80fa687f881c7f8eULL, 0xad1c8eab5ee43b66ULL, 0xe858ad248f5c22c9ULL, 0x9becce62836ac577ULL,
+            0xd1476e2c07286faaULL, 0x8c71dcd9ba0b4925ULL, 0xbc807527ed3e12bcULL, 0xfd00b897478238d0ULL,
+            0xa9c98d8ccb009506ULL, 0xe3e27a444d8d98b7ULL, 0x98ee4a22ecf3188bULL};
+        static constexpr u32 powers[] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000};
+        const unsigned group = (static_cast<unsigned>(-exponent) + 7) / 8;
+        const u32 multiplier = powers[8 * group + exponent];
+        if (significand > numeric_limits<u64>::max() / multiplier) return false;
+        significand *= multiplier;
+        const int leading = std::countl_zero(significand);
+        significand <<= leading;
+        using wide = unsigned __int128;
+        const wide product = wide(significand) * reciprocal[group - 1];
+        const int top = (product >> 127) ? 127 : 126;
+        // floor(k * log2(10)) for the multiples of eight in the table.
+        const int binary_exponent = top - leading - 64 - static_cast<int>((8 * group * 217706u) >> 16);
+        if (binary_exponent < -1022) return false;
+        const int shift = top - 52;
+        const wide half = wide{1} << (shift - 1);
+        const wide mask = 2 * half - 1;
+        const wide remainder = product & mask;
+        if (remainder < half && half - remainder < significand) return false;
+        // The exact product is strictly greater than the lower bound.
+        const u64 rounded = static_cast<u64>(product >> shift) + (remainder >= half);
+        result = std::bit_cast<f64>((u64(binary_exponent + 1022) << 52) + rounded);
+        return true;
+    }
+#endif
+
+    bool stod(const char *&str, const char *end, f64 &value)
+    {
+        const char *p = str;
+        const bool negative = p != end && *p == '-';
+        if (negative) ++p;
+        const char *start = p;
+        const char *point = nullptr;
+        const char *first = nullptr;
+        u64 significand = 0;
+        int kept = 0;
+        while (p != end)
+        {
+            if (*p == '.' && !point) point = p;
+            else if (*p < '0' || *p > '9') break;
+            else if (first || *p != '0')
+            {
+                if (!first) first = p;
+                if (kept < 19)
+                {
+                    significand = significand * 10 + (*p - '0');
+                    ++kept;
+                }
+            }
+            ++p;
+        }
+        if (p == start || (point == start && p == start + 1)) return false;
+        const char *digits_end = p;
+        if (!point) point = p;
+        i64 order = first ? point - first - (first < point) : 0;
+        if (p != end && (*p == 'E' || *p == 'e'))
+        {
+            const char *q = p + 1;
+            const bool minus = q != end && *q == '-';
+            if (q != end && (*q == '+' || minus)) ++q;
+            const char *exponent_start = q;
+            i64 exponent = 0;
+            while (q != end && *q >= '0' && *q <= '9')
+            {
+                if (exponent <= (numeric_limits<i64>::max() - 9) / 10) exponent = exponent * 10 + (*q - '0');
+                else exponent = numeric_limits<i64>::max();
+                ++q;
+            }
+            if (q != exponent_start)
+            {
+                p = q;
+                if (minus) order = max(order, numeric_limits<i64>::min() + exponent) - exponent;
+                else order = min(order, numeric_limits<i64>::max() - exponent) + exponent;
+            }
+        }
+
+        f64 result = 0;
+        if (first)
+        {
+            if (order < -324 || order > 308) return false;
+            const int exponent = static_cast<int>(order) + 1 - kept;
+            static constexpr f64 powers[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
+                                             1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+            if (kept < 19 && significand <= (u64{1} << 53) && exponent >= -22 && exponent <= 22)
+            {
+                // Both operands are exactly representable. One operation rounds the result.
+                result = static_cast<f64>(significand);
+                result = exponent < 0 ? result / powers[-exponent] : result * powers[exponent];
+                value = negative ? -result : result;
+                str = p;
+                return true;
+            }
+#if defined(__SIZEOF_INT128__)
+            if (exponent < 0 && kept < 19 && scale_negative_decimal(significand, exponent, result))
+            {
+                value = negative ? -result : result;
+                str = p;
+                return true;
+            }
+#endif
+            if constexpr (numeric_limits<long double>::digits >= 64 &&
+                          numeric_limits<long double>::min_exponent < -1200)
+            {
+                static constexpr long double steps[] = {1e1L, 1e2L, 1e4L, 1e8L, 1e16L, 1e32L, 1e64L, 1e128L, 1e256L};
+                long double estimate = significand;
+                unsigned magnitude = static_cast<unsigned>(exponent < 0 ? -exponent : exponent);
+                for (long double step : steps)
+                {
+                    if (magnitude & 1) estimate = exponent < 0 ? estimate / step : estimate * step;
+                    magnitude >>= 1;
+                    if (!magnitude) break;
+                }
+                // At most nine rounded factors and operations, plus a discarded
+                // decimal suffix smaller than one unit of a 19-digit significand.
+                const long double margin = estimate * (32 * numeric_limits<long double>::epsilon() + 1e-18L);
+                const f64 low = static_cast<f64>(estimate - margin);
+                const f64 high = static_cast<f64>(estimate + margin);
+                const u64 low_bits = bit_cast<u64>(low);
+                if (bit_cast<u64>(high) - low_bits <= 1)
+                {
+                    result = low;
+                    if (low != high && rounds_above_midpoint(first, digits_end, static_cast<int>(order), low_bits))
+                        result = high;
+                    if (!result || !math::isfinite(result)) return false;
+                    value = negative ? -result : result;
+                    str = p;
+                    return true;
+                }
+            }
+            // Every binary64 rounding midpoint is a multiple of 10^-1075.
+            // Below that place only the presence of a nonzero tail matters.
+            u8 decimal[309 + 1075]{};
+            int begin = 308 - static_cast<int>(order);
+            int limit = begin;
+            bool sticky = false;
+            for (const char *q = first; q != digits_end; ++q)
+            {
+                if (*q == '.') continue;
+                if (limit < static_cast<int>(sizeof(decimal))) decimal[limit++] = *q - '0';
+                else if (*q != '0') sticky = true;
+            }
+            while (limit > begin && !decimal[limit - 1]) --limit;
+            // Emit integer bits low to high, retaining the top 53 and a guard bit.
+            u64 bits = 0;
+            int scale = 0;
+            int count = 0;
+            while (begin < 309)
+            {
+                unsigned carry = 0;
+                for (int i = begin; i < 309; ++i)
+                {
+                    unsigned digit = carry * 10 + decimal[i];
+                    decimal[i] = digit / 2;
+                    carry = digit % 2;
+                }
+                if (count < 54) bits |= u64(carry) << count++;
+                else
+                {
+                    sticky |= (bits & 1) != 0;
+                    bits = (bits >> 1) | (u64(carry) << 53);
+                    ++scale;
+                }
+                while (begin < 309 && !decimal[begin]) ++begin;
+            }
+            // Emit fractional bits high to low down to the subnormal guard position.
+            while (count < 54 && scale > -1075 && limit > 309)
+            {
+                unsigned carry = 0;
+                for (int i = limit; i-- > 309;)
+                {
+                    unsigned digit = 2 * decimal[i] + carry;
+                    decimal[i] = digit % 10;
+                    carry = digit / 10;
+                }
+                while (limit > 309 && !decimal[limit - 1]) --limit;
+                bits = (bits << 1) | carry;
+                if (bits) ++count;
+                --scale;
+            }
+            sticky |= limit > 309;
+            if (count == 54 || scale == -1075)
+            {
+                const bool round_up = (bits & 1) && (sticky || (bits & 2));
+                bits = (bits >> 1) + round_up;
+                ++scale;
+            }
+            result = math::ldexp(static_cast<f64>(bits), scale);
+            if (!result || !math::isfinite(result)) return false;
+        }
+        value = negative ? -result : result;
+        str = p;
         return true;
     }
 
@@ -445,7 +719,7 @@ namespace acul
                 ++ptr;
             }
 
-            const f32 exponent_scale = std::pow(10.0f, static_cast<f32>(exponent_part));
+            const f32 exponent_scale = acul::math::pow(10.0f, static_cast<f32>(exponent_part));
 
             if (exponent_negative) result /= exponent_scale;
             else result *= exponent_scale;

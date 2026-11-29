@@ -1,12 +1,11 @@
+#include <acul/random.hpp>
+#include <acul/algorithm.hpp>
+#include <acul/time.hpp>
 #include <benchmark/benchmark.h>
 #include <cfloat>
 #include <chrono>
 #include <filesystem>
 #include <random>
-#include <sstream>
-#include <string>
-#include <vector>
-
 #include <acul/io/path.hpp>
 #include <acul/string/sstream.hpp>
 #include <acul/string/string.hpp>
@@ -19,8 +18,8 @@ static acul::vector<acul::string> gen_acul_strings(size_t N, size_t len = 16, ui
 {
     acul::vector<acul::string> out;
     out.reserve(N);
-    std::mt19937_64 rng(seed);
-    std::uniform_int_distribution<int> dist('a', 'z');
+    acul::mt19937_64 rng(seed);
+    acul::uniform_int_distribution<int> dist('a', 'z');
     acul::string tmp;
     tmp.resize(len);
     for (size_t i = 0; i < N; ++i)
@@ -34,8 +33,8 @@ static std::vector<std::string> gen_std_strings(size_t N, size_t len = 16, uint6
 {
     std::vector<std::string> out;
     out.reserve(N);
-    std::mt19937_64 rng(seed);
-    std::uniform_int_distribution<int> dist('a', 'z');
+    acul::mt19937_64 rng(seed);
+    acul::uniform_int_distribution<int> dist('a', 'z');
     std::string tmp;
     tmp.resize(len);
     for (size_t i = 0; i < N; ++i)
@@ -48,8 +47,8 @@ static std::vector<std::string> gen_std_strings(size_t N, size_t len = 16, uint6
 template <class T>
 static void shuffle_vec(T &v, uint64_t seed = 1234567)
 {
-    std::mt19937_64 rng(seed);
-    std::shuffle(v.begin(), v.end(), rng);
+    acul::mt19937_64 rng(seed);
+    acul::shuffle(v.begin(), v.end(), rng);
 }
 
 #define RUN_BENCHMARK(state, ops_per_iter, bytes_per_op, SETUP_BLOCK, BODY_BLOCK)                                      \
@@ -66,12 +65,12 @@ static void shuffle_vec(T &v, uint64_t seed = 1234567)
             do {                                                                                                       \
                 state.PauseTiming();                                                                                   \
                 {SETUP_BLOCK} state.ResumeTiming();                                                                    \
-                auto t0 = std::chrono::high_resolution_clock::now();                                                   \
+                auto t0 = acul::chrono::high_resolution_clock::now();                                                   \
                 {                                                                                                      \
                     BODY_BLOCK                                                                                         \
                 }                                                                                                      \
-                auto t1 = std::chrono::high_resolution_clock::now();                                                   \
-                double dt = std::chrono::duration<double>(t1 - t0).count();                                            \
+                auto t1 = acul::chrono::high_resolution_clock::now();                                                   \
+                double dt = acul::chrono::duration<double>(t1 - t0).count();                                            \
                 acc_dt += dt;                                                                                          \
                 acc_ops += (ops_per_iter);                                                                             \
             } while (acc_dt < target_s);                                                                               \
@@ -355,7 +354,7 @@ static void BM_path_join_impl(benchmark::State &state, const char *label)
                 p = p / "users" / "wusiki" / "project" / "assets" / "images" / "2025" / "08" / "25" / "test" /
                     "file.png";
 
-                if constexpr (std::is_same_v<PathT, acul::path>)
+                if constexpr (acul::is_same_v<PathT, acul::path>)
                 {
                     auto s = p.str();
                     sink ^= s.size();
@@ -398,7 +397,7 @@ static void BM_path_decompose_impl(benchmark::State &state, const char *label)
                 PathT p("root/users/wusiki/project/assets/images/2025/08/25/test/file.tar.gz");
                 auto name = p.filename();
                 auto par = p.parent_path();
-                if constexpr (std::is_same_v<PathT, acul::path>)
+                if constexpr (acul::is_same_v<PathT, acul::path>)
                     sink ^= name.size() ^ par.str().size();
                 else
                     sink ^= name.string().size() ^ par.string().size();

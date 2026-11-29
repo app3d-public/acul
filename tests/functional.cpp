@@ -1,3 +1,4 @@
+#include <acul/utility.hpp>
 #include <acul/memory/alloc.hpp>
 //
 #include <acul/functional/function.hpp>
@@ -54,8 +55,8 @@ namespace
     }
     void test_exception_propagation()
     {
-        static_assert(!noexcept(std::declval<const function<int()> &>()()));
-        static_assert(!noexcept(std::declval<const unique_function<int()> &>()()));
+        static_assert(!noexcept(acul::declval<const function<int()> &>()()));
+        static_assert(!noexcept(acul::declval<const unique_function<int()> &>()()));
         function<int()> small = []() -> int { throw call_failure{41}; };
         function<int()> large = large_throwing_callable{};
         expect_call_failure(small, 41);
@@ -68,13 +69,26 @@ namespace
         unique_function<int()> unique_large = large_throwing_callable{};
         expect_call_failure(unique_small, 41);
         expect_call_failure(unique_large, 73);
-        auto moved = std::move(unique_large);
+        auto moved = acul::move(unique_large);
         expect_call_failure(moved, 73);
     }
 } // namespace
 
 void test_functional()
 {
+    struct Target
+    {
+        int &copies;
+        explicit Target(int &count) : copies(count) {}
+        Target(const Target &other) : copies(other.copies) { ++copies; }
+        Target(Target &&) noexcept = default;
+        int operator()() const { return 13; }
+    };
+    int copies = 0;
+    acul::function<int()> a{Target(copies)};
+    acul::function<int()> b = [] { return 17; };
+    a.swap(b);
+    assert(a() == 17 && b() == 13 && copies == 0);
     test_function();
     test_unique_function();
     test_exception_propagation();

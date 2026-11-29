@@ -1,36 +1,37 @@
+#include <acul/iterator.hpp>
+#include <acul/functional/unique_function.hpp>
 #include <acul/list.hpp>
 #include <acul/type_traits.hpp>
-#include <acul/functional/unique_function.hpp>
 #include <acul/vector.hpp>
 #include <cassert>
-#include <iterator>
+
 
 void test_lambda_arg_traits()
 {
     auto lambda = [](int x) { return x + 1; };
     using arg_type = typename acul::lambda_arg_traits<decltype(lambda)>::argument_type;
-    assert((std::is_same_v<arg_type, int>));
+    assert((acul::is_same_v<arg_type, int>));
 
     acul::unique_function<float(float)> func = [](float f) { return f * 2.0f; };
     using arg_type_func = typename acul::lambda_arg_traits<decltype(func)>::argument_type;
-    assert((std::is_same_v<arg_type_func, float>));
+    assert((acul::is_same_v<arg_type_func, float>));
 
     auto normal_func = [](double) -> double { return 0.0; };
     using normal_func_arg = typename acul::lambda_arg_traits<decltype(normal_func)>::argument_type;
-    assert((std::is_same_v<normal_func_arg, double>));
+    assert((acul::is_same_v<normal_func_arg, double>));
 }
 
 void test_iterator_traits()
 {
     {
         // input_iterator (istream_iterator)
-        bool is_input = acul::is_input_iterator<std::istream_iterator<int>>::value;
+        bool is_input = acul::is_input_iterator<acul::istream_iterator<int>>::value;
         assert(is_input);
 
-        bool is_forward = acul::is_forward_iterator<std::istream_iterator<int>>::value;
+        bool is_forward = acul::is_forward_iterator<acul::istream_iterator<int>>::value;
         assert(!is_forward);
 
-        bool is_forward_based = acul::is_forward_iterator_based<std::istream_iterator<int>>::value;
+        bool is_forward_based = acul::is_forward_iterator_based<acul::istream_iterator<int>>::value;
         assert(!is_forward_based);
     }
     {

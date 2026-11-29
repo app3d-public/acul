@@ -16,7 +16,7 @@ namespace acul::detail
             sse42 = 0x0008,
             pclmul = 0x00010,
         };
-        using flag_bitmask = std::true_type;
+        using flag_bitmask = true_type;
     };
 
     using isa_flags = flags<isa_flag_bits>;

@@ -1,3 +1,5 @@
+#include <acul/cstring.hpp>
+#include <acul/utility.hpp>
 #include <acul/set.hpp>
 #include <acul/string/refstring.hpp>
 #include <acul/string/sstream.hpp>
@@ -19,7 +21,7 @@ void test_basic_string()
     str += " world";
     assert(str == "hello world");
 
-    copy = std::move(str);
+    copy = acul::move(str);
     assert(copy == "hello world");
 
     acul::set<acul::string> extensions{"VK_KHR_surface"};
@@ -56,21 +58,21 @@ void test_refstring()
     {
         refstring str1("hello");
         assert(str1.c_str() != nullptr);
-        assert(std::string(str1.c_str()) == "hello");
+        assert(acul::string(str1.c_str()) == "hello");
 
         // Copy
         refstring str2 = str1;
         assert(str2.c_str() == str1.c_str());
-        assert(std::string(str2.c_str()) == "hello");
+        assert(acul::string(str2.c_str()) == "hello");
 
         // Assign
         refstring str3;
         str3 = str2;
         assert(str3.c_str() == str1.c_str());
-        assert(std::string(str3.c_str()) == "hello");
+        assert(acul::string(str3.c_str()) == "hello");
 
         str3 = "world";
-        assert(std::string(str3.c_str()) == "world");
+        assert(acul::string(str3.c_str()) == "world");
         assert(str3.c_str() != str1.c_str());
     }
 }
@@ -158,9 +160,9 @@ void test_utils()
     acul::u16string utf16 = acul::utf8_to_utf16(utf8);
     acul::string back_to_utf8 = acul::utf16_to_utf8(utf16);
     assert(utf8 == back_to_utf8);
-    const acul::string unicode = "Привет 世界 🧪";
+    const acul::string unicode = "Р СџРЎР‚Р С‘Р Р†Р ВµРЎвЂљ РґС‘вЂ“Р·вЂўРЉ СЂСџВ§Р„";
     const auto unicode16 = acul::utf8_to_utf16(unicode);
-    assert(unicode16 == u"Привет 世界 🧪");
+    assert(unicode16 == u"Р СџРЎР‚Р С‘Р Р†Р ВµРЎвЂљ РґС‘вЂ“Р·вЂўРЉ СЂСџВ§Р„");
     assert(acul::utf16_to_utf8(unicode16) == unicode);
     const acul::u16string boundaries = u"\x007F\x0080\x07FF\x0800\xD7FF\xE000\xFFFF\U00010000\U0010FFFF";
     assert(acul::utf8_to_utf16(acul::utf16_to_utf8(boundaries)) == boundaries);
@@ -207,17 +209,17 @@ void test_utils()
     // to_string
     acul::string num_str = acul::to_string(42);
     assert(num_str == "42");
-    assert(acul::to_string(std::numeric_limits<int>::min()) == "-2147483648");
+    assert(acul::to_string(acul::numeric_limits<int>::min()) == "-2147483648");
     assert(acul::to_string(-1000000000) == "-1000000000");
-    assert(acul::to_string(std::numeric_limits<long long>::min()) == "-9223372036854775808");
-    assert(acul::to_string(std::numeric_limits<unsigned long long>::max()) == "18446744073709551615");
+    assert(acul::to_string(acul::numeric_limits<long long>::min()) == "-9223372036854775808");
+    assert(acul::to_string(acul::numeric_limits<unsigned long long>::max()) == "18446744073709551615");
     assert(acul::to_string(u8{255}) == "255");
     assert(acul::to_string(u16{65535}) == "65535");
     assert(acul::to_string(i8{-128}) == "-128");
     assert(acul::to_string(i16{-32768}) == "-32768");
     char guarded[13];
-    std::memset(guarded, '#', sizeof(guarded));
-    const int guarded_size = acul::to_string(std::numeric_limits<int>::min(), guarded + 1);
+    acul::memset(guarded, '#', sizeof(guarded));
+    const int guarded_size = acul::to_string(acul::numeric_limits<int>::min(), guarded + 1);
     assert(guarded_size == 11 && guarded[0] == '#' && guarded[12] == '#');
 
     char decimal_buffer[64];
@@ -243,7 +245,7 @@ void test_utils()
     assert(ok && uvalue == 123456789ull);
     const char *max_uvalue = " 00018446744073709551615/";
     assert(acul::stoull(max_uvalue, uvalue));
-    assert(uvalue == std::numeric_limits<unsigned long long>::max() && *max_uvalue == '/');
+    assert(uvalue == acul::numeric_limits<unsigned long long>::max() && *max_uvalue == '/');
     for (const char *input : {"18446744073709551616", "184467440737095516150", "  /", ""})
     {
         const char *cursor = input;
@@ -265,6 +267,26 @@ void test_utils()
     float fvalue = 0.0f;
     ok = acul::stof(str3, fvalue);
     assert(ok && (fvalue > 3.13f && fvalue < 3.15f));
+
+    const auto check_double = [](const char *text, size_t length, f64 expected)
+    {
+        const char *cursor = text;
+        f64 parsed = 0;
+        assert(acul::stod(cursor, text + length, parsed));
+        assert(cursor == text + length && parsed == expected);
+    };
+    check_double(".125+2", 4, 0.125);
+    check_double("9007199254740993", 16, 9007199254740992.0);
+    check_double("9007199254740995", 16, 9007199254740996.0);
+    check_double("4.9406564584124654e-324", 23, acul::numeric_limits<f64>::denorm_min());
+    check_double("1.7976931348623157e308", 22, acul::numeric_limits<f64>::max());
+    for (const char *text : {"1e309", "1e-9999", "."})
+    {
+        const char *cursor = text;
+        f64 parsed = 42;
+        assert(!acul::stod(cursor, text + acul::null_terminated_length(text), parsed));
+        assert(cursor == text && parsed == 42);
+    }
 
     // str_range
     const char *str4 = "hello";
@@ -290,6 +312,11 @@ void test_string()
     test_basic_string();
     test_sstream();
     test_string_view_pool();
+    const char bytes[] = {'a', '\0', 'b', 'c'};
+    acul::string_view bounded(bytes, 3);
+    assert(bounded.find(acul::string_view(bytes + 1, 2)) == 1);
+    assert(bounded.find("bc") == acul::string_view::npos);
+    assert(bounded.find("", 3) == 3);
     test_string_view();
     test_utils();
 }

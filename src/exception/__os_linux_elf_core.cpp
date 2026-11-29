@@ -1,7 +1,8 @@
+#include <acul/algorithm.hpp>
 #include <acul/bin_stream.hpp>
 #include <acul/exception/utils.hpp>
 #include <acul/io/fs/file.hpp>
-#include <acul/memory/smart_ptr.hpp>
+#include <acul/memory/shared_ptr.hpp>
 #include <acul/string/string_view_pool.hpp>
 #include <acul/string/utils.hpp>
 #include <dirent.h>
@@ -108,7 +109,7 @@ namespace acul
             }
         }
         ::closedir(dir);
-        std::sort(v.begin(), v.end());
+        acul::sort(v.begin(), v.end());
         return v;
     }
 
@@ -170,7 +171,7 @@ namespace acul
             if (include_full) segments.push_back({lo, hi, fl, 0, hi - lo});
             else if (include_head)
             {
-                size_t head = std::min(ELF_HEAD_ANON, size);
+                size_t head = acul::min(ELF_HEAD_ANON, size);
                 segments.emplace_back(lo, lo + head, fl, size_t{0}, head);
             }
             if (is_file_backed) mappings.emplace_back(lo, hi, off, (const char *)path_buf);
@@ -264,7 +265,7 @@ namespace acul
         string path = format("/proc/%d/cmdline", pid);
         vector<char> buf;
         if (!fs::read_virtual(path, buf)) return {};
-        std::replace(buf.begin(), buf.end(), '\0', ' ');
+        acul::replace(buf.begin(), buf.end(), '\0', ' ');
         return buf.data();
     }
 
@@ -416,13 +417,13 @@ namespace acul
     static void dump_memory(bin_stream &w, const process_view &pv)
     {
         proc_mem_reader rdr(pv.pid);
-        std::array<char, ELF_BUFFER_CHUNK> buf{};
+        acul::array<char, ELF_BUFFER_CHUNK> buf{};
         for (const auto &s : pv.segs)
         {
             uintptr_t cur = s.vaddr;
             while (cur < s.end)
             {
-                size_t todo = std::min<size_t>(ELF_BUFFER_CHUNK, s.end - cur);
+                size_t todo = acul::min<size_t>(ELF_BUFFER_CHUNK, s.end - cur);
                 size_t got = rdr.read(cur, buf.data(), todo);
                 if (!got)
                 {

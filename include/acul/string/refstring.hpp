@@ -1,7 +1,6 @@
 #pragma once
 
-#include <atomic>
-#include <cstring>
+#include "../atomic.hpp"
 #include "../memory/alloc.hpp"
 #include "base.hpp"
 
@@ -12,7 +11,7 @@ namespace acul
     private:
         struct Rep
         {
-            std::atomic<size_t> count;
+            atomic<size_t> count;
             size_t len;
             size_t cap;
             char data[];
@@ -36,7 +35,7 @@ namespace acul
         {
             release();
             size_t len = null_terminated_length(msg);
-            Rep *rep = (Rep *)acul::alloc_n<char>(sizeof(Rep) + len + 1);
+            Rep *rep = (Rep *)alloc_n<char>(sizeof(Rep) + len + 1);
             rep->count.store(1);
             rep->len = len;
             rep->cap = len;
@@ -51,7 +50,7 @@ namespace acul
 
         refstring(const refstring &other) noexcept : _data(other._data)
         {
-            if (uses_refcount()) rep_from_data(_data)->count.fetch_add(1, std::memory_order_relaxed);
+            if (uses_refcount()) rep_from_data(_data)->count.fetch_add(1, acul::memory_order_relaxed);
         }
 
         refstring &operator=(const refstring &other) noexcept
@@ -60,7 +59,7 @@ namespace acul
             {
                 release();
                 _data = other._data;
-                if (uses_refcount()) rep_from_data(_data)->count.fetch_add(1, std::memory_order_relaxed);
+                if (uses_refcount()) rep_from_data(_data)->count.fetch_add(1, acul::memory_order_relaxed);
             }
             return *this;
         }
@@ -81,7 +80,7 @@ namespace acul
             if (uses_refcount())
             {
                 Rep *rep = rep_from_data(_data);
-                if (rep->count.fetch_sub(1, std::memory_order_acq_rel) == 1) acul::release(rep);
+                if (rep->count.fetch_sub(1, memory_order_acq_rel) == 1) acul::release(rep);
             }
         }
     };

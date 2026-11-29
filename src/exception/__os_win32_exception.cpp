@@ -1,12 +1,14 @@
+#include <acul/io/ifstream.hpp>
+#include <acul/io/ofstream.hpp>
+#include <acul/iterator.hpp>
+#include <acul/algorithm.hpp>
 #include <acul/exception/exception.hpp>
 #include <acul/hash/hashmap.hpp>
 #include <acul/map.hpp>
 #include <acul/string/sstream.hpp>
 #include <acul/string/utils.hpp>
 #include <acul/vector.hpp>
-#include <algorithm>
 #include <dbghelp.h>
-#include <fstream>
 #include <psapi.h>
 #include <winternl.h>
 #ifndef _MSC_VER
@@ -190,10 +192,10 @@ namespace acul
         vector<IMAGE_SECTION_HEADER> sorted_sections(section_headers,
                                                      section_headers + nt_headers->FileHeader.NumberOfSections);
 
-        std::sort(sorted_sections.begin(), sorted_sections.end(),
-                  [](const IMAGE_SECTION_HEADER &a, const IMAGE_SECTION_HEADER &b) {
-                      return a.VirtualAddress < b.VirtualAddress;
-                  });
+        acul::sort(sorted_sections.begin(), sorted_sections.end(),
+                   [](const IMAGE_SECTION_HEADER &a, const IMAGE_SECTION_HEADER &b) {
+                       return a.VirtualAddress < b.VirtualAddress;
+                   });
 
         for (DWORD i = 0; i < symbols_num; ++i)
         {
@@ -210,7 +212,7 @@ namespace acul
             i += symbol->number_of_aux_symbols;
         }
 
-        std::sort(
+        acul::sort(
             symbol_list_tmp.begin(), symbol_list_tmp.end(),
             [](const __symbol_temp_info &a, const __symbol_temp_info &b) { return a.start_address < b.start_address; });
 
@@ -220,10 +222,10 @@ namespace acul
             else
             {
                 auto section =
-                    std::lower_bound(sorted_sections.begin(), sorted_sections.end(), symbol_list_tmp[i].start_address,
-                                     [](const IMAGE_SECTION_HEADER &section, DWORD64 addr) {
-                                         return section.VirtualAddress + section.Misc.VirtualSize < addr;
-                                     });
+                    acul::lower_bound(sorted_sections.begin(), sorted_sections.end(), symbol_list_tmp[i].start_address,
+                                      [](const IMAGE_SECTION_HEADER &section, DWORD64 addr) {
+                                          return section.VirtualAddress + section.Misc.VirtualSize < addr;
+                                      });
 
                 if (section != sorted_sections.end())
                     symbol_list_tmp[i].end_address =
@@ -248,11 +250,11 @@ namespace acul
                     return hmodule_symbol_map.end();
                 module_name = (const char *)module_name_tmp;
             }
-            std::ifstream fd(module_name.c_str(), std::ios::binary);
+            acul::ifstream fd(module_name.c_str(), acul::ios::binary);
             if (!fd) return hmodule_symbol_map.end();
             else
             {
-                auto file_data = vector<char>((std::istreambuf_iterator<char>(fd)), std::istreambuf_iterator<char>());
+                auto file_data = vector<char>((acul::istreambuf_iterator<char>(fd)), acul::istreambuf_iterator<char>());
                 fd.close();
                 auto [inserted_it, inserted] =
                     hmodule_symbol_map.emplace(module_base, pair{module_name, map<DWORD64, symbol_info>()});
@@ -339,13 +341,12 @@ namespace acul
     }
 
     ACUL_EXPORT bool create_mini_dump(HANDLE hProcess, HANDLE hThread, EXCEPTION_RECORD &exception_record,
-                                     CONTEXT &context, vector<char> &buffer)
+                                      CONTEXT &context, vector<char> &buffer)
     {
         // Install directories may be read-only. Keep the transient dump in the user's Temp.
         wchar_t temp_path[MAX_PATH + 1], temp_file[MAX_PATH + 1];
         const DWORD path_length = GetTempPathW(MAX_PATH + 1, temp_path);
-        if (!path_length || path_length > MAX_PATH || !GetTempFileNameW(temp_path, L"acd", 0, temp_file))
-            return false;
+        if (!path_length || path_length > MAX_PATH || !GetTempFileNameW(temp_path, L"acd", 0, temp_file)) return false;
         HANDLE hFile = CreateFileW(temp_file, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                                    FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
         if (hFile == INVALID_HANDLE_VALUE)
@@ -363,8 +364,10 @@ namespace acul
         mdei.ExceptionPointers = &exception_pointers;
         mdei.ClientPointers = FALSE;
 
-        BOOL success =
-            MiniDumpWriteDump(hProcess, GetProcessId(hProcess), hFile, static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules), &mdei, nullptr, nullptr);
+        BOOL success = MiniDumpWriteDump(
+            hProcess, GetProcessId(hProcess), hFile,
+            static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules), &mdei,
+            nullptr, nullptr);
 
         if (!success)
         {

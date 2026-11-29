@@ -1,8 +1,10 @@
+#include <acul/algorithm.hpp>
+#include <acul/functional/unique_function.hpp>
 #include <acul/io/fs/file.hpp>
 #include <acul/log.hpp>
 #include <acul/string/utils.hpp>
+#include <acul/utility.hpp>
 #include <cassert>
-
 #include "directory_cursor.hpp"
 
 namespace acul::fs::detail
@@ -21,8 +23,12 @@ namespace acul::fs::detail
     }
 
     directory_cursor::directory_cursor(directory_cursor &&other) noexcept
-        : prefix(std::move(other.prefix)), volume(other.volume), id(other.id),
-          handle(std::exchange(other.handle, INVALID_HANDLE_VALUE)), first(other.first), has_first(other.has_first)
+        : prefix(acul::move(other.prefix)),
+          volume(other.volume),
+          id(other.id),
+          handle(acul::exchange(other.handle, INVALID_HANDLE_VALUE)),
+          first(other.first),
+          has_first(other.has_first)
     {
     }
 
@@ -94,7 +100,7 @@ namespace acul::fs::detail
         }
         return false;
     }
-}
+} // namespace acul::fs::detail
 
 namespace acul::fs
 {
@@ -193,7 +199,7 @@ namespace acul::fs
         for (size_t block_index = 0; block_index < num_blocks; ++block_index)
         {
             size_t offset = block_index * block_size;
-            size_t size = std::min(buffer_size - offset, block_size);
+            size_t size = acul::min(buffer_size - offset, block_size);
 
             DWORD bytes_written;
             if (!WriteFile(file_handle, buffer + offset, size, &bytes_written, NULL) || bytes_written < size)

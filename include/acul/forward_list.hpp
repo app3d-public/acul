@@ -1,11 +1,13 @@
 #pragma once
 
+#include "functional/utils.hpp"
+#include "iterator.hpp"
 #include "memory/alloc.hpp"
 #include "type_traits.hpp"
 
 namespace acul
 {
-    template <typename T, typename Allocator = mem_allocator<T>>
+    template <typename T, typename Alloc = mem_allocator<T>>
     class forward_list
     {
         struct Node
@@ -17,13 +19,13 @@ namespace acul
             Node(const T &value) : data(value), next(nullptr) {}
 
             template <typename... Args>
-            Node(Args &&...args) : data(std::forward<Args>(args)...), next(nullptr)
+            Node(Args &&...args) : data(acul::forward<Args>(args)...), next(nullptr)
             {
             }
         };
 
     public:
-        using node_allocator = typename Allocator::template rebind<Node>::other;
+        using node_allocator = typename Alloc::template rebind<Node>::other;
         using value_type = T;
         using reference = T &;
         using const_reference = const T &;
@@ -43,10 +45,8 @@ namespace acul
             for (pointer node = other._head; node != nullptr; node = node->next)
             {
                 *tail = node_allocator::allocate(1);
-                if constexpr (std::is_trivially_copy_constructible_v<T>)
-                    (*tail)->data = node->data;
-                else
-                    node_allocator::construct(*tail, node->data);
+                if constexpr (acul::is_trivially_copy_constructible_v<T>) (*tail)->data = node->data;
+                else node_allocator::construct(*tail, node->data);
                 (*tail)->next = nullptr;
                 tail = &((*tail)->next);
             }
@@ -68,10 +68,8 @@ namespace acul
                 while (current != nullptr)
                 {
                     *tail = node_allocator::allocate(1);
-                    if constexpr (std::is_trivially_copy_constructible_v<T>)
-                        (*tail)->data = current->data;
-                    else
-                        node_allocator::construct(*tail, current->data);
+                    if constexpr (acul::is_trivially_copy_constructible_v<T>) (*tail)->data = current->data;
+                    else node_allocator::construct(*tail, current->data);
                     (*tail)->next = nullptr;
                     tail = &((*tail)->next);
                     current = current->next;
@@ -97,48 +95,42 @@ namespace acul
             for (size_t i = 0; i < count; ++i)
             {
                 *tail = node_allocator::allocate(1);
-                if constexpr (std::is_trivially_copy_constructible_v<T>)
-                    (*tail)->data = value;
-                else
-                    node_allocator::construct(*tail, value);
+                if constexpr (acul::is_trivially_copy_constructible_v<T>) (*tail)->data = value;
+                else node_allocator::construct(*tail, value);
                 (*tail)->next = nullptr;
                 tail = &((*tail)->next);
             }
         }
 
-        forward_list(std::initializer_list<T> list) : _head(nullptr)
+        forward_list(acul::initializer_list<T> list) : _head(nullptr)
         {
             pointer *tail = &_head;
             for (const T &value : list)
             {
                 *tail = node_allocator::allocate(1);
-                if constexpr (std::is_trivially_copy_constructible_v<T>)
-                    (*tail)->data = value;
-                else
-                    node_allocator::construct(*tail, value);
+                if constexpr (acul::is_trivially_copy_constructible_v<T>) (*tail)->data = value;
+                else node_allocator::construct(*tail, value);
                 (*tail)->next = nullptr;
                 tail = &((*tail)->next);
             }
         }
 
-        forward_list &operator=(std::initializer_list<T> list)
+        forward_list &operator=(acul::initializer_list<T> list)
         {
             clear();
             pointer *tail = &_head;
             for (const T &value : list)
             {
                 *tail = node_allocator::allocate(1);
-                if constexpr (std::is_trivially_copy_constructible_v<T>)
-                    (*tail)->data = value;
-                else
-                    node_allocator::construct(*tail, value);
+                if constexpr (acul::is_trivially_copy_constructible_v<T>) (*tail)->data = value;
+                else node_allocator::construct(*tail, value);
                 (*tail)->next = nullptr;
                 tail = &((*tail)->next);
             }
             return *this;
         }
 
-        template <typename InputIt, typename = std::enable_if_t<is_input_iterator_based<InputIt>::value>>
+        template <typename InputIt, typename = enable_if_t<is_input_iterator_based<InputIt>::value>>
         forward_list(InputIt first, InputIt last) : _head(nullptr)
         {
             pointer *tail = &_head;
@@ -183,10 +175,8 @@ namespace acul
         {
             pointer head = _head;
             _head = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_copyable_v<T>)
-                _head->data = value;
-            else
-                node_allocator::construct(_head, value);
+            if constexpr (is_trivially_copyable_v<T>) _head->data = value;
+            else node_allocator::construct(_head, value);
             _head->next = head;
         }
 
@@ -194,10 +184,8 @@ namespace acul
         {
             pointer head = _head;
             _head = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_move_constructible_v<T>)
-                _head->data = std::forward<T>(value);
-            else
-                node_allocator::construct(_head, std::forward<T>(value));
+            if constexpr (acul::is_trivially_move_constructible_v<T>) _head->data = acul::forward<T>(value);
+            else node_allocator::construct(_head, acul::forward<T>(value));
             _head->next = head;
         }
 
@@ -206,7 +194,7 @@ namespace acul
         {
             pointer head = _head;
             _head = node_allocator::allocate(1);
-            node_allocator::construct(_head, std::forward<Args>(args)...);
+            node_allocator::construct(_head, acul::forward<Args>(args)...);
             _head->next = head;
         }
 
@@ -239,10 +227,8 @@ namespace acul
                     pointer node = node_allocator::allocate(1);
                     node_allocator::construct(node);
                     node->next = nullptr;
-                    if (last)
-                        last->next = node;
-                    else
-                        _head = node;
+                    if (last) last->next = node;
+                    else _head = node;
                     last = node;
                     ++current_size;
                 }
@@ -273,15 +259,11 @@ namespace acul
                 while (current_size < count)
                 {
                     pointer node = node_allocator::allocate(1);
-                    if constexpr (std::is_trivially_constructible_v<T>)
-                        node->data = value;
-                    else
-                        node_allocator::construct(node, value);
+                    if constexpr (acul::is_trivially_constructible_v<T>) node->data = value;
+                    else node_allocator::construct(node, value);
                     node->next = nullptr;
-                    if (last)
-                        last->next = node;
-                    else
-                        _head = node;
+                    if (last) last->next = node;
+                    else _head = node;
                     last = node;
                     ++current_size;
                 }
@@ -312,7 +294,7 @@ namespace acul
 
         template <class InputIt>
         iterator insert_after(const_iterator pos, InputIt first, InputIt last);
-        iterator insert_after(const_iterator pos, std::initializer_list<T> ilist);
+        iterator insert_after(const_iterator pos, acul::initializer_list<T> ilist);
 
         iterator erase_after(const_iterator pos);
         iterator erase_after(const_iterator first, const_iterator last);
@@ -329,8 +311,7 @@ namespace acul
                     node_allocator::destroy(to_delete);
                     node_allocator::deallocate(to_delete, 1);
                 }
-                else
-                    current = &((*current)->next);
+                else current = &((*current)->next);
             }
         }
 
@@ -347,16 +328,15 @@ namespace acul
                     node_allocator::destroy(to_delete);
                     node_allocator::deallocate(to_delete, 1);
                 }
-                else
-                    current = &((*current)->next);
+                else current = &((*current)->next);
             }
         }
 
-        void swap(forward_list &other) noexcept { std::swap(_head, other._head); }
+        void swap(forward_list &other) noexcept { acul::swap(_head, other._head); }
 
-        void merge(forward_list &other) { merge(other, std::less<T>()); }
+        void merge(forward_list &other) { merge(other, acul::less<T>()); }
 
-        void merge(forward_list &&other) { merge(other, std::less<T>()); }
+        void merge(forward_list &&other) { merge(other, acul::less<T>()); }
 
         template <class Compare>
         void merge(forward_list &other, Compare comp)
@@ -420,10 +400,8 @@ namespace acul
             for (size_t i = 0; i < count; ++i)
             {
                 *tail = node_allocator::allocate(1);
-                if constexpr (std::is_trivially_constructible_v<T>)
-                    (*tail)->data = value;
-                else
-                    node_allocator::construct(*tail, value);
+                if constexpr (acul::is_trivially_constructible_v<T>) (*tail)->data = value;
+                else node_allocator::construct(*tail, value);
                 (*tail)->next = nullptr;
                 tail = &((*tail)->next);
             }
@@ -437,32 +415,28 @@ namespace acul
             for (InputIt it = first; it != last; ++it)
             {
                 *tail = node_allocator::allocate(1);
-                if constexpr (std::is_trivially_constructible_v<T>)
-                    (*tail)->data = *it;
-                else
-                    node_allocator::construct(*tail, *it);
+                if constexpr (acul::is_trivially_constructible_v<T>) (*tail)->data = *it;
+                else node_allocator::construct(*tail, *it);
                 (*tail)->next = nullptr;
                 tail = &((*tail)->next);
             }
         }
 
-        void assign(std::initializer_list<T> ilist)
+        void assign(acul::initializer_list<T> ilist)
         {
             clear();
             pointer *tail = &_head;
             for (const T &value : ilist)
             {
                 *tail = node_allocator::allocate(1);
-                if constexpr (std::is_trivially_constructible_v<T>)
-                    (*tail)->data = value;
-                else
-                    node_allocator::construct(*tail, value);
+                if constexpr (is_trivially_constructible_v<T>) (*tail)->data = value;
+                else node_allocator::construct(*tail, value);
                 (*tail)->next = nullptr;
                 tail = &((*tail)->next);
             }
         }
 
-        void unique() { unique(std::equal_to<T>()); }
+        void unique() { unique(equal_to<T>()); }
 
         template <class BinaryPredicate>
         void unique(BinaryPredicate p)
@@ -477,12 +451,11 @@ namespace acul
                     node_allocator::destroy(to_delete);
                     node_allocator::deallocate(to_delete, 1);
                 }
-                else
-                    current = current->next;
+                else current = current->next;
             }
         }
 
-        void sort() { sort(std::less<T>()); }
+        void sort() { sort(acul::less<T>()); }
 
         template <class Compare>
         void sort(Compare comp)
@@ -521,10 +494,8 @@ namespace acul
         pointer sortedMerge(pointer a, pointer b, Compare comp)
         {
             pointer result = nullptr;
-            if (!a)
-                return b;
-            else if (!b)
-                return a;
+            if (!a) return b;
+            else if (!b) return a;
 
             if (comp(a->data, b->data))
             {
@@ -554,13 +525,13 @@ namespace acul
         }
     };
 
-    template <typename T, typename Allocator>
-    class forward_list<T, Allocator>::Iterator
+    template <typename T, typename Alloc>
+    class forward_list<T, Alloc>::Iterator
     {
     public:
-        using iterator_category = std::forward_iterator_tag;
+        using iterator_category = acul::forward_iterator_tag;
         using value_type = T;
-        using difference_type = std::ptrdiff_t;
+        using difference_type = ptrdiff_t;
         using pointer = forward_list::pointer;
         using reference = T &;
 
@@ -601,48 +572,42 @@ namespace acul
         pointer _ptr;
     };
 
-    template <typename T, typename Allocator>
-    typename forward_list<T, Allocator>::iterator forward_list<T, Allocator>::insert_after(const_iterator pos,
-                                                                                  const_reference value)
+    template <typename T, typename Alloc>
+    typename forward_list<T, Alloc>::iterator forward_list<T, Alloc>::insert_after(const_iterator pos,
+                                                                                   const_reference value)
     {
         pointer node = pos._ptr;
         pointer new_node = node_allocator::allocate(1);
-        if constexpr (std::is_trivially_constructible_v<T>)
-            new_node->data = value;
-        else
-            node_allocator::construct(new_node, value);
+        if constexpr (acul::is_trivially_constructible_v<T>) new_node->data = value;
+        else node_allocator::construct(new_node, value);
         new_node->next = node->next;
         node->next = new_node;
         return iterator(new_node);
     }
 
-    template <typename T, typename Allocator>
-    typename forward_list<T, Allocator>::iterator forward_list<T, Allocator>::insert_after(const_iterator pos, T &&value)
+    template <typename T, typename Alloc>
+    typename forward_list<T, Alloc>::iterator forward_list<T, Alloc>::insert_after(const_iterator pos, T &&value)
     {
         pointer node = pos._ptr;
         pointer new_node = node_allocator::allocate(1);
-        if constexpr (std::is_trivially_move_constructible_v<T>)
-            new_node->data = std::forward<T>(value);
-        else
-            node_allocator::construct(new_node, std::forward<T>(value));
+        if constexpr (acul::is_trivially_move_constructible_v<T>) new_node->data = acul::forward<T>(value);
+        else node_allocator::construct(new_node, acul::forward<T>(value));
         new_node->next = node->next;
         node->next = new_node;
         return iterator(new_node);
     }
 
-    template <typename T, typename Allocator>
-    typename forward_list<T, Allocator>::iterator forward_list<T, Allocator>::insert_after(const_iterator pos, size_type count,
-                                                                                  const_reference value)
+    template <typename T, typename Alloc>
+    typename forward_list<T, Alloc>::iterator forward_list<T, Alloc>::insert_after(const_iterator pos, size_type count,
+                                                                                   const_reference value)
     {
         pointer node = pos._ptr;
         pointer last = node;
         for (size_type i = 0; i < count; ++i)
         {
             pointer new_node = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_copy_constructible_v<T>)
-                new_node->data = value;
-            else
-                node_allocator::construct(new_node, value);
+            if constexpr (acul::is_trivially_copy_constructible_v<T>) new_node->data = value;
+            else node_allocator::construct(new_node, value);
             new_node->next = last->next;
             last->next = new_node;
             last = new_node;
@@ -650,20 +615,18 @@ namespace acul
         return iterator(last);
     }
 
-    template <typename T, typename Allocator>
+    template <typename T, typename Alloc>
     template <class InputIt>
-    typename forward_list<T, Allocator>::iterator forward_list<T, Allocator>::insert_after(const_iterator pos, InputIt first,
-                                                                                  InputIt last)
+    typename forward_list<T, Alloc>::iterator forward_list<T, Alloc>::insert_after(const_iterator pos, InputIt first,
+                                                                                   InputIt last)
     {
         pointer node = pos._ptr;
         pointer last_node = nullptr;
         for (InputIt it = first; it != last; ++it)
         {
             pointer new_node = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_copy_constructible_v<T>)
-                new_node->data = *it;
-            else
-                node_allocator::construct(new_node, *it);
+            if constexpr (acul::is_trivially_copy_constructible_v<T>) new_node->data = *it;
+            else node_allocator::construct(new_node, *it);
             new_node->next = last_node->next;
             last_node->next = new_node;
             last_node = new_node;
@@ -671,19 +634,17 @@ namespace acul
         return iterator(last_node);
     }
 
-    template <typename T, typename Allocator>
-    typename forward_list<T, Allocator>::iterator forward_list<T, Allocator>::insert_after(const_iterator pos,
-                                                                                  std::initializer_list<T> ilist)
+    template <typename T, typename Alloc>
+    typename forward_list<T, Alloc>::iterator forward_list<T, Alloc>::insert_after(const_iterator pos,
+                                                                                   acul::initializer_list<T> ilist)
     {
         pointer node = pos._ptr;
         pointer last_inserted = node;
         for (const T &value : ilist)
         {
             pointer new_node = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_copy_constructible_v<T>)
-                new_node->data = value;
-            else
-                node_allocator::construct(new_node, value);
+            if constexpr (acul::is_trivially_copy_constructible_v<T>) new_node->data = value;
+            else node_allocator::construct(new_node, value);
             new_node->next = last_inserted->next;
             last_inserted->next = new_node;
             last_inserted = new_node;
@@ -691,8 +652,8 @@ namespace acul
         return iterator(last_inserted);
     }
 
-    template <typename T, typename Allocator>
-    typename forward_list<T, Allocator>::iterator forward_list<T, Allocator>::erase_after(const_iterator pos)
+    template <typename T, typename Alloc>
+    typename forward_list<T, Alloc>::iterator forward_list<T, Alloc>::erase_after(const_iterator pos)
     {
         pointer current = pos._ptr;
         if (current && current->next)
@@ -705,9 +666,9 @@ namespace acul
         return iterator(current->next);
     }
 
-    template <typename T, typename Allocator>
-    typename forward_list<T, Allocator>::iterator forward_list<T, Allocator>::erase_after(const_iterator first,
-                                                                                 const_iterator last)
+    template <typename T, typename Alloc>
+    typename forward_list<T, Alloc>::iterator forward_list<T, Alloc>::erase_after(const_iterator first,
+                                                                                  const_iterator last)
     {
         pointer current = first._ptr;
         if (current)
@@ -726,8 +687,8 @@ namespace acul
         return iterator(last);
     }
 
-    template <typename T, typename Allocator>
-    void forward_list<T, Allocator>::splice_after(const_iterator pos, forward_list &other)
+    template <typename T, typename Alloc>
+    void forward_list<T, Alloc>::splice_after(const_iterator pos, forward_list &other)
     {
         if (other._head == nullptr || pos._ptr == other._head) return;
         pointer splice_start = other._head;
@@ -742,8 +703,8 @@ namespace acul
         other._head = nullptr;
     }
 
-    template <typename T, typename Allocator>
-    void forward_list<T, Allocator>::splice_after(const_iterator pos, forward_list &other, const_iterator it)
+    template <typename T, typename Alloc>
+    void forward_list<T, Alloc>::splice_after(const_iterator pos, forward_list &other, const_iterator it)
     {
         if (it._ptr == nullptr || it._ptr->next == nullptr) return;
         pointer node_to_splice = it._ptr->next;
@@ -752,21 +713,21 @@ namespace acul
         pos._ptr->next = node_to_splice;
     }
 
-    template <typename T, typename Allocator>
-    void forward_list<T, Allocator>::splice_after(const_iterator pos, forward_list &&other, const_iterator it)
+    template <typename T, typename Alloc>
+    void forward_list<T, Alloc>::splice_after(const_iterator pos, forward_list &&other, const_iterator it)
     {
         splice_after(pos, other, it);
     }
 
-    template <typename T, typename Allocator>
-    void forward_list<T, Allocator>::splice_after(const_iterator pos, forward_list &&other)
+    template <typename T, typename Alloc>
+    void forward_list<T, Alloc>::splice_after(const_iterator pos, forward_list &&other)
     {
         splice_after(pos, other);
     }
 
-    template <typename T, typename Allocator>
-    void forward_list<T, Allocator>::splice_after(const_iterator pos, forward_list &other, const_iterator first,
-                                                  const_iterator last)
+    template <typename T, typename Alloc>
+    void forward_list<T, Alloc>::splice_after(const_iterator pos, forward_list &other, const_iterator first,
+                                              const_iterator last)
     {
         if (first._ptr == last._ptr || first._ptr->next == nullptr) return;
         pointer first_node = first._ptr->next;
@@ -777,9 +738,9 @@ namespace acul
         pos._ptr->next = first_node;
     }
 
-    template <typename T, typename Allocator>
-    void forward_list<T, Allocator>::splice_after(const_iterator pos, forward_list &&other, const_iterator first,
-                                                  const_iterator last)
+    template <typename T, typename Alloc>
+    void forward_list<T, Alloc>::splice_after(const_iterator pos, forward_list &&other, const_iterator first,
+                                              const_iterator last)
     {
         splice_after(pos, other, first, last);
     }

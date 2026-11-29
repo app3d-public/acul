@@ -1,6 +1,7 @@
 #pragma once
 
 #include <acul/compile_attributes.h>
+#include <bit>
 #include <cstring>
 #include "pair.hpp"
 #include "scalars.hpp"
@@ -76,6 +77,10 @@
 
 namespace acul
 {
+    using std::has_single_bit;
+    using std::countr_zero;
+    using std::bit_cast;
+
     static ACUL_FORCEINLINE unsigned ctz32(u32 x)
     {
 #if defined(_MSC_VER)

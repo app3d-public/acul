@@ -1,3 +1,4 @@
+#include <acul/io/ofstream.hpp>
 #include <acul/io/fs/file.hpp>
 #include <acul/log.hpp>
 #include <acul/task.hpp>
@@ -44,7 +45,7 @@ void test_log()
     assert(output_dir);
 
     string filepath = string(output_dir) + "/test_log.txt";
-    auto *filelog = service->add_logger<file_logger>("file", filepath, std::ios::out);
+    auto *filelog = service->add_logger<file_logger>("file", filepath, acul::ios::out);
     assert(filelog->stream().good());
     filelog->set_pattern("%(message)\n");
 

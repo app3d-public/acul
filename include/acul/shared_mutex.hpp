@@ -3,8 +3,7 @@
 // Based by: https://github.com/Emanem/shared_mutex/tree/master
 
 #include <acul/symbol_export.h>
-#include <atomic>
-#include <thread>
+#include "thread.hpp"
 #include "vector.hpp"
 
 #ifndef L1_CACHE_LINESIZE
@@ -18,7 +17,7 @@ namespace acul
         struct entry_lock
         {
             const static int W_MASK = 0x80000000, R_MASK = ~W_MASK;
-            std::atomic<int> wr_lock;
+            acul::atomic<int> wr_lock;
 
             entry_lock() : wr_lock(0) {}
         } __attribute__((aligned(L1_CACHE_LINESIZE)));
@@ -26,7 +25,7 @@ namespace acul
         vector<entry_lock> _el;
 
     public:
-        shared_mutex() : _el(std::thread::hardware_concurrency()) {}
+        shared_mutex() : _el(acul::thread::hardware_concurrency()) {}
 
         ACUL_EXPORT void lock_shared();
         ACUL_EXPORT void unlock_shared();

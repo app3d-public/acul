@@ -1,7 +1,6 @@
 #pragma once
 
-#include <cstring>
-#include <type_traits>
+#include <acul/type_traits.hpp>
 #include "memory/alloc.hpp"
 
 #define ACUL_ANY_STACK 0x1
@@ -54,7 +53,7 @@ namespace acul
         template <typename T>
         void set(const T &t) noexcept
         {
-            static_assert(std::is_standard_layout_v<T> && std::is_trivially_copyable_v<T>,
+            static_assert(acul::is_standard_layout_v<T> && acul::is_trivially_copyable_v<T>,
                           "Only POD types are allowed");
             const size_t new_size = sizeof(T);
 
@@ -67,7 +66,7 @@ namespace acul
                 }
                 flags = ACUL_ANY_STACK;
                 size = new_size;
-                std::memcpy(storage, &t, new_size);
+                memcpy(storage, &t, new_size);
             }
             else
             {
@@ -85,19 +84,19 @@ namespace acul
                 }
                 flags = ACUL_ANY_HEAP;
                 size = new_size;
-                std::memcpy(heap, &t, new_size);
+                memcpy(heap, &t, new_size);
             }
         }
 
         template <typename T>
         T get() const noexcept
         {
-            static_assert(std::is_standard_layout_v<T> && std::is_trivially_copyable_v<T>,
+            static_assert(acul::is_standard_layout_v<T> && acul::is_trivially_copyable_v<T>,
                           "Only POD types are allowed");
             if (!has_value() || size != sizeof(T)) return T{};
             T result{};
-            if (flags == ACUL_ANY_STACK) std::memcpy(&result, storage, sizeof(T));
-            else std::memcpy(&result, heap, sizeof(T));
+            if (flags == ACUL_ANY_STACK) memcpy(&result, storage, sizeof(T));
+            else memcpy(&result, heap, sizeof(T));
             return result;
         }
 
@@ -120,13 +119,13 @@ namespace acul
 
             if (other.flags == ACUL_ANY_STACK)
             {
-                std::memcpy(storage, other.storage, sizeof(storage));
+                memcpy(storage, other.storage, sizeof(storage));
                 heap = nullptr;
             }
             else if (other.flags == ACUL_ANY_HEAP)
             {
                 heap = alloc_n<unsigned char>(size);
-                std::memcpy(heap, other.heap, size);
+                memcpy(heap, other.heap, size);
             }
             else
             {
@@ -141,7 +140,7 @@ namespace acul
 
             if (other.flags == ACUL_ANY_STACK)
             {
-                std::memcpy(storage, other.storage, sizeof(storage));
+                memcpy(storage, other.storage, sizeof(storage));
                 heap = nullptr;
             }
             else

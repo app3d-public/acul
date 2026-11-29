@@ -1,3 +1,4 @@
+#include <acul/scalars.hpp>
 #include <acul/hash/utils.hpp>
 #include <acul/string/string.hpp>
 #include <cassert>
@@ -23,12 +24,12 @@ void test_crc32()
 
 void test_hash_combine()
 {
-    std::size_t seed = 0;
+    size_t seed = 0;
     acul::string s = "example";
     acul::hash_combine(seed, s);
     assert(seed != 0);
 
-    std::size_t seed2 = seed;
+    size_t seed2 = seed;
     acul::hash_combine(seed2, 42);
     assert(seed != seed2);
 }

@@ -1,7 +1,8 @@
 #include <acul/io/fs/file.hpp>
 #include <acul/io/path.hpp>
 #include <acul/log.hpp>
-#include <acul/memory/smart_ptr.hpp>
+#include <acul/memory/unique_ptr.hpp>
+#include <acul/utility.hpp>
 #include <zstd.h>
 #include <zstd_errors.h>
 #include "directory_cursor.hpp"
@@ -24,7 +25,7 @@ namespace acul::fs
             if (identify)
                 for (const auto &parent : stack)
                     if (parent.volume == directory.volume && parent.id == directory.id) return 0;
-            stack.push_back(std::move(directory));
+            stack.push_back(acul::move(directory));
             return 0;
         }
     };
@@ -76,7 +77,7 @@ namespace acul::fs
             else if ((options & file_search_flag_bits::regular_files_only) &&
                      type != detail::directory_entry_type::regular)
                 continue;
-            _current = std::move(path);
+            _current = acul::move(path);
             break;
         }
         return *this;

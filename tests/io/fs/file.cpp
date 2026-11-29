@@ -1,3 +1,5 @@
+#include <acul/cstring.hpp>
+#include <acul/utility.hpp>
 #include <acul/functional/unique_function.hpp>
 #include <acul/io/fs/file.hpp>
 #include <acul/io/path.hpp>
@@ -45,14 +47,14 @@ void test_file()
         mapped_file source;
         assert(source.open(filename).success());
         assert(source.size() == buffer.size());
-        assert(std::memcmp(source.data(), buffer.data(), source.size()) == 0);
+        assert(acul::memcmp(source.data(), buffer.data(), source.size()) == 0);
         const char *mapped_data = source.data();
-        mapped_file moved(std::move(source));
+        mapped_file moved(acul::move(source));
         assert(source.data() == nullptr && source.size() == 0u);
         assert(moved.data() == mapped_data);
-        source = std::move(moved);
+        source = acul::move(moved);
         assert(moved.data() == nullptr && moved.size() == 0u);
-        assert(std::memcmp(source.data(), text, source.size()) == 0);
+        assert(acul::memcmp(source.data(), text, source.size()) == 0);
         source.close();
         source.close();
         assert(source.data() == nullptr && source.size() == 0u);
@@ -79,7 +81,7 @@ void test_file()
     assert(!exists(source.str().c_str()) && exists(destination.str().c_str()));
     vector<char> unicode_bytes;
     assert(read_binary(destination.str(), unicode_bytes));
-    assert(unicode_bytes.size() == 3 && std::memcmp(unicode_bytes.data(), "new", 3) == 0);
+    assert(unicode_bytes.size() == 3 && acul::memcmp(unicode_bytes.data(), "new", 3) == 0);
     assert(!create_directories((destination / "child").str()).success());
     assert(!replace_file(source.str(), destination.str()).success());
     assert(read_binary(destination.str(), unicode_bytes) && unicode_bytes.size() == 3);

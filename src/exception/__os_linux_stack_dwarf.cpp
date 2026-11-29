@@ -1,3 +1,7 @@
+#include <acul/iterator.hpp>
+#include <acul/type_traits.hpp>
+#include <acul/algorithm.hpp>
+#include <acul/utility.hpp>
 #include <acul/string/string.hpp>
 #include <acul/vector.hpp>
 #include <dwarf.h>
@@ -32,7 +36,7 @@ namespace acul
         cfa_rule ra_rule;
         i32 saved_offs[REG_MAX_COUNT];
 
-        unwind_state() { std::fill(std::begin(saved_offs), std::end(saved_offs), INT32_MAX); }
+        unwind_state() { acul::fill(acul::begin(saved_offs), acul::end(saved_offs), INT32_MAX); }
     };
     struct fde_info
     {
@@ -147,8 +151,8 @@ namespace acul
         T tmp;
         memcpy(&tmp, p, sizeof(T));
         p += sizeof(T);
-        if constexpr (std::is_signed_v<T>)
-            out = static_cast<u64>(static_cast<std::make_signed_t<T>>(tmp));
+        if constexpr (acul::is_signed_v<T>)
+            out = static_cast<u64>(static_cast<acul::make_signed_t<T>>(tmp));
         else
             out = static_cast<u64>(tmp);
     }

@@ -1,10 +1,11 @@
 #ifndef APP_ACUL_LOG_H
 #define APP_ACUL_LOG_H
 
-#include <fstream>
-#include <iostream>
 #include <oneapi/tbb/concurrent_queue.h>
 #include "hash/hashmap.hpp"
+#include "io/iostream.hpp"
+#include "io/ofstream.hpp"
+#include "io/ostream.hpp"
 #include "io/path.hpp"
 #include "string/sstream.hpp"
 #include "task.hpp"
@@ -99,7 +100,7 @@ namespace acul::log
 
         string name() const { return _name; }
 
-        virtual std::ostream &stream() = 0;
+        virtual acul::ostream &stream() = 0;
 
         virtual void write(const string &message) = 0;
 
@@ -116,8 +117,7 @@ namespace acul::log
     class file_logger final : public logger_base
     {
     public:
-        file_logger(const string &name, const path &path, std::ios_base::openmode flags)
-            : logger_base(name), _path(path)
+        file_logger(const string &name, const path &path, ios_base::openmode flags) : logger_base(name), _path(path)
         {
             _fs.open(path.str().c_str(), flags);
         }
@@ -127,7 +127,7 @@ namespace acul::log
             if (_fs.is_open()) _fs.close();
         }
 
-        std::ostream &stream() override { return _fs; }
+        acul::ostream &stream() override { return _fs; }
 
         virtual void write(const string &message) override
         {
@@ -136,17 +136,17 @@ namespace acul::log
 
     private:
         path _path;
-        std::ofstream _fs;
+        acul::ofstream _fs;
     };
 
     class file_view_stream final : public logger_base
     {
     public:
-        file_view_stream(const string &name, std::ofstream &fs) : logger_base(name), _fs(fs) {}
+        file_view_stream(const string &name, acul::ofstream &fs) : logger_base(name), _fs(fs) {}
 
         ~file_view_stream() = default;
 
-        std::ostream &stream() override { return _fs; }
+        acul::ostream &stream() override { return _fs; }
 
         virtual void write(const string &message) override
         {
@@ -154,7 +154,7 @@ namespace acul::log
         }
 
     private:
-        std::ofstream &_fs;
+        acul::ofstream &_fs;
     };
 
     class console_logger final : public logger_base
@@ -162,9 +162,9 @@ namespace acul::log
     public:
         explicit console_logger(const string &name) : logger_base(name) {}
 
-        std::ostream &stream() override { return std::cout; }
+        ostream &stream() override { return cout; }
 
-        virtual void write(const string &message) override { std::cout << message.c_str(); }
+        virtual void write(const string &message) override { acul::cout << message.c_str(); }
     };
 
     /**
@@ -177,7 +177,10 @@ namespace acul::log
     class ACUL_CLASS_EXPORT log_service final : public task::service_base
     {
     public:
-        enum level level{level::trace};
+        enum level level
+        {
+            level::trace
+        };
 
         inline log_service();
         ACUL_EXPORT ~log_service();
@@ -193,7 +196,7 @@ namespace acul::log
         inline T *add_logger(const string &name, Args &&...args)
         {
             if (_loggers.find(name) != _loggers.end()) remove_logger(name);
-            auto *logger = acul::alloc<T>(name, std::forward<Args>(args)...);
+            auto *logger = acul::alloc<T>(name, acul::forward<Args>(args)...);
             _loggers[name] = logger;
             return logger;
         }
@@ -215,17 +218,18 @@ namespace acul::log
          */
         ACUL_EXPORT void remove_logger(const string &name);
 
-        ACUL_EXPORT __attribute__((format(printf, 4, 5))) void log(logger_base *logger, enum level level, const char *message, ...);
+        ACUL_EXPORT __attribute__((format(printf, 4, 5))) void log(logger_base *logger, enum level level,
+                                                                   const char *message, ...);
         ACUL_EXPORT void vlog(logger_base *logger, enum level level, const char *message, va_list args);
 
-        ACUL_EXPORT virtual std::chrono::steady_clock::time_point dispatch() override;
+        ACUL_EXPORT virtual acul::chrono::steady_clock::time_point dispatch() override;
 
         ACUL_EXPORT void await(bool force = false) override;
 
     private:
         hashmap<string, logger_base *> _loggers;
         oneapi::tbb::concurrent_queue<pair<logger_base *, string>> _queue;
-        std::atomic<int> _count{0};
+        acul::atomic<int> _count{0};
     };
 
     namespace detail
@@ -260,7 +264,7 @@ namespace acul::log
     }
 
     __attribute__((format(printf, 4, 5))) ACUL_EXPORT void write(log_service *log_service, logger_base *logger,
-                                                                enum level level, const char *message, ...);
+                                                                 enum level level, const char *message, ...);
 
 } // namespace acul::log
 

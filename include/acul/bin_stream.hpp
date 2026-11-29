@@ -1,9 +1,10 @@
 #pragma once
 
-#include <type_traits>
+#include <acul/type_traits.hpp>
 #include "bit.hpp"
 #include "list.hpp"
 #include "string/string.hpp"
+#include "utility.hpp"
 #include "vector.hpp"
 
 namespace acul
@@ -13,25 +14,25 @@ namespace acul
         template <typename T>
         inline T bswap_scalar(T value)
         {
-            if constexpr (std::is_enum<T>::value)
+            if constexpr (acul::is_enum<T>::value)
             {
-                using U = typename std::underlying_type<T>::type;
+                using U = typename acul::underlying_type<T>::type;
                 U raw = static_cast<U>(value);
                 if constexpr (sizeof(U) == 2) raw = static_cast<U>(ACUL_BSWAP_16(raw));
                 else if constexpr (sizeof(U) == 4) raw = static_cast<U>(ACUL_BSWAP_32(raw));
                 else if constexpr (sizeof(U) == 8) raw = static_cast<U>(ACUL_BSWAP_64(raw));
                 return static_cast<T>(raw);
             }
-            else if constexpr (std::is_integral<T>::value && !std::is_same<T, bool>::value)
+            else if constexpr (acul::is_integral<T>::value && !acul::is_same<T, bool>::value)
             {
-                using U = typename std::make_unsigned<T>::type;
+                using U = typename acul::make_unsigned<T>::type;
                 U raw = static_cast<U>(value);
                 if constexpr (sizeof(U) == 2) raw = static_cast<U>(ACUL_BSWAP_16(raw));
                 else if constexpr (sizeof(U) == 4) raw = static_cast<U>(ACUL_BSWAP_32(raw));
                 else if constexpr (sizeof(U) == 8) raw = static_cast<U>(ACUL_BSWAP_64(raw));
                 return static_cast<T>(raw);
             }
-            else if constexpr (std::is_floating_point<T>::value)
+            else if constexpr (acul::is_floating_point<T>::value)
             {
                 if constexpr (sizeof(T) == 4)
                 {
@@ -56,7 +57,7 @@ namespace acul
         inline T swap_endian_scalar(T value)
         {
 #ifdef ACUL_WORDS_BIGENDIAN
-            if constexpr (std::is_integral<T>::value || std::is_floating_point<T>::value || std::is_enum<T>::value)
+            if constexpr (acul::is_integral<T>::value || acul::is_floating_point<T>::value || acul::is_enum<T>::value)
                 return bswap_scalar(value);
 #endif
             return value;
@@ -96,7 +97,7 @@ namespace acul
          *
          * @param data Binary data to initialize the stream with.
          */
-        explicit bin_stream(vector<value_type> &&data) : _data(std::move(data)), _pos(0) {}
+        explicit bin_stream(vector<value_type> &&data) : _data(acul::move(data)), _pos(0) {}
 
         void reserve(size_type n) { _data.reserve(n); }
 
@@ -110,7 +111,7 @@ namespace acul
         template <typename T>
         bin_stream &write(const T &val)
         {
-            static_assert(std::is_standard_layout<T>::value);
+            static_assert(acul::is_standard_layout<T>::value);
             T tmp = detail::swap_endian_scalar(val);
             const_pointer byte_data = reinterpret_cast<const_pointer>(&tmp);
             _data.insert(_data.end(), byte_data, byte_data + sizeof(tmp));
@@ -263,7 +264,7 @@ namespace acul
                 throw runtime_error("Stream write size overflow");
 
 #ifdef ACUL_WORDS_BIGENDIAN
-            if constexpr (std::is_integral<T>::value || std::is_floating_point<T>::value || std::is_enum<T>::value)
+            if constexpr (acul::is_integral<T>::value || acul::is_floating_point<T>::value || acul::is_enum<T>::value)
             {
                 for (size_type i = 0; i < size; ++i) write(data[i]);
                 return *this;
@@ -298,7 +299,7 @@ namespace acul
                 _pos += byte_size;
 
 #ifdef ACUL_WORDS_BIGENDIAN
-                if constexpr (std::is_integral<T>::value || std::is_floating_point<T>::value || std::is_enum<T>::value)
+                if constexpr (acul::is_integral<T>::value || acul::is_floating_point<T>::value || acul::is_enum<T>::value)
                     for (size_type i = 0; i < size; ++i) data[i] = detail::swap_endian_scalar(data[i]);
 #endif
             }

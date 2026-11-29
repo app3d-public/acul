@@ -1,3 +1,6 @@
+#include <acul/thread.hpp>
+#include <acul/time.hpp>
+#include <acul/utility.hpp>
 #include <acul/disposal_queue.hpp>
 #include <cassert>
 
@@ -13,8 +16,8 @@ void test_disposal_queue()
     bool b1 = false;
     disposal_queue::mem_data data;
     data.cache_list.push_back(alloc<mem_cache>([&]() { b1 = true; }));
-    data.on_wait = [&]() { std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
-    queue.push(std::move(data));
+    data.on_wait = [&]() { acul::this_thread::sleep_for(acul::chrono::milliseconds(1)); };
+    queue.push(acul::move(data));
 
     // Shared
     shared_ptr<int> i0 = make_shared<int>(42);

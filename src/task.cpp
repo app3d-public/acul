@@ -1,3 +1,5 @@
+#include <acul/thread.hpp>
+#include <acul/time.hpp>
 #include <acul/task.hpp>
 
 namespace acul::task
@@ -5,14 +7,14 @@ namespace acul::task
     void service_dispatch::worker_thread()
     {
         vector<service_base *> services;
-        std::unique_lock<std::mutex> lock(_mutex);
+        acul::unique_lock<acul::mutex> lock(_mutex);
         while (true)
         {
             // Registration may reallocate the registry while a service is dispatching.
             services = _services;
             _notified = false;
             lock.unlock();
-            auto next_time = std::chrono::steady_clock::time_point::max();
+            auto next_time = acul::chrono::steady_clock::time_point::max();
             for (auto service : services)
             {
                 auto st = service->dispatch();
@@ -26,9 +28,9 @@ namespace acul::task
         }
     }
 
-    std::chrono::steady_clock::time_point shedule_service::dispatch()
+    acul::chrono::steady_clock::time_point shedule_service::dispatch()
     {
-        auto now = std::chrono::steady_clock::now();
+        auto now = acul::chrono::steady_clock::now();
         timed_task task_entry;
 
         while (!_tasks.empty())
@@ -51,6 +53,6 @@ namespace acul::task
                 return task_entry.time;
             }
         }
-        return std::chrono::steady_clock::time_point::max();
+        return acul::chrono::steady_clock::time_point::max();
     }
 } // namespace acul::task

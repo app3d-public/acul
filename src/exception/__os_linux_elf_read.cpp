@@ -1,3 +1,4 @@
+#include <acul/algorithm.hpp>
 #include <acul/hash/hashmap.hpp>
 #include <acul/io/fs/file.hpp>
 #include <acul/string/string_view_pool.hpp>
@@ -35,7 +36,7 @@ namespace acul
             else m = &out[it->second];
             m->ranges.emplace_back(lo, hi);
             m->is_exec = m->is_exec || perms[2] == 'x';
-            m->load_bias = std::min(m->load_bias, lo - file_offset);
+            m->load_bias = acul::min(m->load_bias, lo - file_offset);
         }
         return !out.empty();
     }
@@ -103,7 +104,7 @@ namespace acul
         vector<uintptr_t> keys;
         keys.reserve(module.symbols.size());
         for (const auto &p : module.symbols) keys.push_back(p.first);
-        std::sort(keys.begin(), keys.end());
+        acul::sort(keys.begin(), keys.end());
 
         munmap(data, st.st_size);
         return true;

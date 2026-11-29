@@ -1,22 +1,22 @@
+#include <acul/algorithm.hpp>
+#include <acul/utility.hpp>
 #include <acul/functional/unique_function.hpp>
 #include <acul/io/fs/file.hpp>
 #include <acul/string/string.hpp>
 #include <cassert>
 #include <cerrno>
 #include <fcntl.h>
-#include <limits>
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
 #include "directory_cursor.hpp"
 
 namespace acul::fs::detail
 {
     directory_cursor::directory_cursor(directory_cursor &&other) noexcept
-        : prefix(std::move(other.prefix)), volume(other.volume), id(other.id),
-          handle(std::exchange(other.handle, nullptr))
+        : prefix(acul::move(other.prefix)), volume(other.volume), id(other.id),
+          handle(acul::exchange(other.handle, nullptr))
     {
     }
 
@@ -106,7 +106,7 @@ namespace acul::fs
 
     bool unlock_file(fd_lock id) noexcept
     {
-        if (id == invalid_fd_lock || id > static_cast<fd_lock>(std::numeric_limits<int>::max())) return false;
+        if (id == invalid_fd_lock || id > static_cast<fd_lock>(acul::numeric_limits<int>::max())) return false;
 
         const int fd = static_cast<int>(id);
         const bool unlocked = flock(fd, LOCK_UN) == 0;
@@ -142,7 +142,7 @@ namespace acul::fs
         for (size_t block_index = 0; block_index < num_blocks; ++block_index)
         {
             size_t offset = block_index * block_size;
-            size_t size = std::min(buffer_size - offset, block_size);
+            size_t size = acul::min(buffer_size - offset, block_size);
 
             ssize_t written = write(fd, buffer + offset, size);
             if (written < 0 || static_cast<size_t>(written) < size)

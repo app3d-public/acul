@@ -1,11 +1,11 @@
 #pragma once
 
+#include "iterator.hpp"
 #include "memory/alloc.hpp"
-#include "type_traits.hpp"
 
 namespace acul
 {
-    template <typename T, typename Allocator = mem_allocator<T>>
+    template <typename T, typename Alloc = mem_allocator<T>>
     class list
     {
         struct Node
@@ -18,13 +18,13 @@ namespace acul
             Node(const T &value) : data(value), next(nullptr), prev(nullptr) {}
 
             template <typename... Args>
-            Node(Args &&...args) : data(std::forward<Args>(args)...), next(nullptr), prev(nullptr)
+            Node(Args &&...args) : data(acul::forward<Args>(args)...), next(nullptr), prev(nullptr)
             {
             }
         };
 
     public:
-        using node_allocator = typename Allocator::template rebind<Node>::other;
+        using node_allocator = typename Alloc::template rebind<Node>::other;
         using value_type = T;
         using reference = T &;
         using const_reference = const T &;
@@ -81,19 +81,19 @@ namespace acul
             for (size_type i = 0; i < count; ++i) push_back(value);
         }
 
-        list(std::initializer_list<T> ilist) noexcept : _head(nullptr), _last(nullptr)
+        list(initializer_list<T> ilist) noexcept : _head(nullptr), _last(nullptr)
         {
             for (const_reference value : ilist) push_back(value);
         }
 
-        list &operator=(std::initializer_list<T> ilist)
+        list &operator=(initializer_list<T> ilist)
         {
             clear();
             for (const_reference value : ilist) push_back(value);
             return *this;
         }
 
-        template <typename InputIt, typename = std::enable_if_t<is_input_iterator_based<InputIt>::value>>
+        template <typename InputIt, typename = enable_if_t<is_input_iterator_based<InputIt>::value>>
         list(InputIt first, InputIt last) : list()
         {
             for (; first != last; ++first) push_back(*first);
@@ -145,64 +145,48 @@ namespace acul
         void push_front(const_reference value) noexcept
         {
             pointer node = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_constructible_v<T>)
-                node->data = value;
-            else
-                node_allocator::construct(node, value);
+            if constexpr (is_trivially_constructible_v<T>) node->data = value;
+            else node_allocator::construct(node, value);
             node->next = _head;
             node->prev = nullptr;
-            if (_head)
-                _head->prev = node;
-            else
-                _last = node;
+            if (_head) _head->prev = node;
+            else _last = node;
             _head = node;
         }
 
         void push_front(T &&value) noexcept
         {
             pointer node = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_constructible_v<T>)
-                node->data = std::forward<T>(value);
-            else
-                node_allocator::construct(node, std::forward<T>(value));
+            if constexpr (is_trivially_constructible_v<T>) node->data = acul::forward<T>(value);
+            else node_allocator::construct(node, acul::forward<T>(value));
             node->next = _head;
             node->prev = nullptr;
-            if (_head)
-                _head->prev = node;
-            else
-                _last = node;
+            if (_head) _head->prev = node;
+            else _last = node;
             _head = node;
         }
 
         void push_back(const_reference value) noexcept
         {
             pointer p = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_constructible_v<T>)
-                p->data = value;
-            else
-                node_allocator::construct(p, value);
+            if constexpr (is_trivially_constructible_v<T>) p->data = value;
+            else node_allocator::construct(p, value);
             p->prev = _last;
             p->next = nullptr;
-            if (_last)
-                _last->next = p;
-            else
-                _head = p;
+            if (_last) _last->next = p;
+            else _head = p;
             _last = p;
         }
 
         void push_back(T &&value) noexcept
         {
             pointer p = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_constructible_v<T>)
-                p->data = std::forward<T>(value);
-            else
-                node_allocator::construct(p, std::forward<T>(value));
+            if constexpr (is_trivially_constructible_v<T>) p->data = acul::forward<T>(value);
+            else node_allocator::construct(p, acul::forward<T>(value));
             p->prev = _last;
             p->next = nullptr;
-            if (_last)
-                _last->next = p;
-            else
-                _head = p;
+            if (_last) _last->next = p;
+            else _head = p;
             _last = p;
         }
 
@@ -211,10 +195,8 @@ namespace acul
             if (!_head) return;
             pointer temp = _head;
             _head = _head->next;
-            if (_head)
-                _head->prev = nullptr;
-            else
-                _last = nullptr;
+            if (_head) _head->prev = nullptr;
+            else _last = nullptr;
             node_allocator::destroy(temp);
             node_allocator::deallocate(temp, 1);
         }
@@ -224,10 +206,8 @@ namespace acul
             if (!_last) return;
             pointer temp = _last;
             _last = _last->prev;
-            if (_last)
-                _last->next = nullptr;
-            else
-                _head = nullptr;
+            if (_last) _last->next = nullptr;
+            else _head = nullptr;
             node_allocator::destroy(temp);
             node_allocator::deallocate(temp, 1);
         }
@@ -236,13 +216,11 @@ namespace acul
         void emplace_front(Args &&...args)
         {
             pointer node = node_allocator::allocate(1);
-            node_allocator::construct(node, std::forward<Args>(args)...);
+            node_allocator::construct(node, acul::forward<Args>(args)...);
             node->next = _head;
             node->prev = nullptr;
-            if (_head)
-                _head->prev = node;
-            else
-                _last = node;
+            if (_head) _head->prev = node;
+            else _last = node;
             _head = node;
         }
 
@@ -250,13 +228,11 @@ namespace acul
         reference emplace_back(Args &&...args)
         {
             pointer node = node_allocator::allocate(1);
-            node_allocator::construct(node, std::forward<Args>(args)...);
+            node_allocator::construct(node, acul::forward<Args>(args)...);
             node->next = nullptr;
             node->prev = _last;
-            if (_last)
-                _last->next = node;
-            else
-                _head = node;
+            if (_last) _last->next = node;
+            else _head = node;
             _last = node;
             return node->data;
         }
@@ -364,10 +340,8 @@ namespace acul
                 return --end();
             }
             pointer node = node_allocator::allocate(1);
-            if constexpr (std::is_trivially_constructible_v<T>)
-                node->data = value;
-            else
-                node_allocator::construct(node, value);
+            if constexpr (is_trivially_constructible_v<T>) node->data = value;
+            else node_allocator::construct(node, value);
             auto prev = pos._ptr->prev;
             node->next = pos._ptr;
             node->prev = prev;
@@ -386,7 +360,7 @@ namespace acul
             for (; first != last; ++first) push_back(*first);
         }
 
-        void assign(std::initializer_list<T> ilist) { assign(ilist.begin(), ilist.end()); }
+        void assign(initializer_list<T> ilist) { assign(ilist.begin(), ilist.end()); }
 
         void assign(size_type count, const_reference value)
         {
@@ -398,10 +372,8 @@ namespace acul
         {
             if (!pos._ptr) return pos;
             iterator nextIter(pos._ptr->next);
-            if (pos._ptr == _head)
-                pop_front();
-            else if (pos._ptr == _last)
-                pop_back();
+            if (pos._ptr == _head) pop_front();
+            else if (pos._ptr == _last) pop_back();
             else
             {
                 pos._ptr->prev->next = pos._ptr->next;
@@ -432,8 +404,8 @@ namespace acul
 
         void swap(list &other) noexcept
         {
-            std::swap(_head, other._head);
-            std::swap(_last, other._last);
+            acul::swap(_head, other._head);
+            acul::swap(_last, other._last);
         }
 
         void reverse() noexcept
@@ -470,10 +442,8 @@ namespace acul
                     pointer right = split(left, size);
                     cur = split(right, size);
                     next = merge(left, right);
-                    if (!tail)
-                        _head = next;
-                    else
-                        tail->next = next;
+                    if (!tail) _head = next;
+                    else tail->next = next;
                     while (tail && tail->next) tail = tail->next;
                 }
             }
@@ -549,15 +519,12 @@ namespace acul
                 {
                     auto to_delete = it->next;
                     it->next = to_delete->next;
-                    if (to_delete->next != nullptr)
-                        to_delete->next->prev = it;
-                    else
-                        _last = it;
+                    if (to_delete->next != nullptr) to_delete->next->prev = it;
+                    else _last = it;
                     node_allocator::destroy(to_delete);
                     node_allocator::deallocate(to_delete, 1);
                 }
-                else
-                    it = it->next;
+                else it = it->next;
             }
         }
 
@@ -602,13 +569,13 @@ namespace acul
         }
     };
 
-    template <typename T, typename Allocator>
-    class list<T, Allocator>::Iterator
+    template <typename T, typename Alloc>
+    class list<T, Alloc>::Iterator
     {
     public:
-        using iterator_category = std::bidirectional_iterator_tag;
+        using iterator_category = bidirectional_iterator_tag;
         using value_type = T;
-        using difference_type = std::ptrdiff_t;
+        using difference_type = ptrdiff_t;
         using pointer = list::pointer;
         using reference = T &;
         using const_reference = const T &;
@@ -657,12 +624,12 @@ namespace acul
         pointer _ptr;
     };
 
-    template <typename T, typename Allocator>
-    class list<T, Allocator>::ReverseIterator
+    template <typename T, typename Alloc>
+    class list<T, Alloc>::ReverseIterator
     {
-        using iterator_category = std::bidirectional_iterator_tag;
+        using iterator_category = bidirectional_iterator_tag;
         using value_type = T;
-        using difference_type = std::ptrdiff_t;
+        using difference_type = ptrdiff_t;
         using pointer = list::pointer;
         using reference = T &;
         using const_reference = const T &;
@@ -715,22 +682,22 @@ namespace acul
         pointer _ptr;
     };
 
-    template <typename T, typename Allocator>
+    template <typename T, typename Alloc>
     template <typename InputIt>
-    void list<T, Allocator>::insert(iterator pos, InputIt first, InputIt last)
+    void list<T, Alloc>::insert(iterator pos, InputIt first, InputIt last)
     {
         for (; first != last; ++first) insert(pos, *first);
     }
 
-    template <typename T, typename Allocator>
-    typename list<T, Allocator>::iterator list<T, Allocator>::erase(iterator first, iterator last)
+    template <typename T, typename Alloc>
+    typename list<T, Alloc>::iterator list<T, Alloc>::erase(iterator first, iterator last)
     {
         while (first != last) first = erase(first);
         return last;
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_after(iterator pos, list &other)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_after(iterator pos, list &other)
     {
         if (other.empty() || this == &other) return;
         other._last->next = pos._ptr->next;
@@ -741,8 +708,8 @@ namespace acul
         other._head = other._last = nullptr;
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_after(iterator pos, list &other, iterator it)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_after(iterator pos, list &other, iterator it)
     {
         if (it._ptr == other._last || this == &other) return;
         pointer next = it._ptr->next;
@@ -756,20 +723,20 @@ namespace acul
         if (it._ptr == other._last) other._last = it._ptr->prev;
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_after(iterator pos, list &&other, iterator it)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_after(iterator pos, list &&other, iterator it)
     {
         splice_after(pos, other, it);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_after(iterator pos, list &&other)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_after(iterator pos, list &&other)
     {
         splice_after(pos, other);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_after(iterator pos, list &other, iterator first, iterator last)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_after(iterator pos, list &other, iterator first, iterator last)
     {
         if (first == last || this == &other) return;
         pointer first_node = first._ptr->next;
@@ -783,47 +750,47 @@ namespace acul
         if (pos._ptr == _last) _last = last_node;
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_after(iterator pos, list &&other, iterator first, iterator last)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_after(iterator pos, list &&other, iterator first, iterator last)
     {
         splice_after(pos, other, first, last);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_before(iterator pos, list &other)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_before(iterator pos, list &other)
     {
         if (other.empty() || this == &other || pos == begin()) return;
         splice_after(--pos, other);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_before(iterator pos, list &other, iterator it)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_before(iterator pos, list &other, iterator it)
     {
         if (pos == begin() || it == other.begin()) return;
         splice_after(--pos, other, it);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_before(iterator pos, list &&other, iterator it)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_before(iterator pos, list &&other, iterator it)
     {
         splice_before(pos, other, it);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_before(iterator pos, list &&other)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_before(iterator pos, list &&other)
     {
         splice_before(pos, other);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_before(iterator pos, list &other, iterator first, iterator last)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_before(iterator pos, list &other, iterator first, iterator last)
     {
         if (pos == begin() || first == other.begin() || first == last) return;
         splice_after(--pos, other, first, last);
     }
 
-    template <typename T, typename Allocator>
-    void list<T, Allocator>::splice_before(iterator pos, list &&other, iterator first, iterator last)
+    template <typename T, typename Alloc>
+    void list<T, Alloc>::splice_before(iterator pos, list &&other, iterator first, iterator last)
     {
         splice_before(pos, other, first, last);
     }

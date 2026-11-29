@@ -1,12 +1,17 @@
 #pragma once
 
-#include <future>
 #include <oneapi/tbb/concurrent_priority_queue.h>
 #include <oneapi/tbb/task.h>
 #include <oneapi/tbb/task_arena.h>
 #include <oneapi/tbb/task_group.h>
+#include "condition_variable.hpp"
 #include "functional/unique_function.hpp"
-#include "memory/smart_ptr.hpp"
+#include "future.hpp"
+#include "memory/shared_ptr.hpp"
+#include "mutex.hpp"
+#include "thread.hpp"
+#include "time.hpp"
+#include "utility.hpp"
 #include "vector.hpp"
 
 #ifdef _WIN32
@@ -47,7 +52,7 @@ namespace acul::task
          * @param ctx The task group context.
          */
         explicit task(unique_function<T()> handler, oneapi::tbb::task_group_context *ctx = nullptr)
-            : _ctx{ctx}, _handler(std::move(handler)), _future(_promise.get_future())
+            : _ctx{ctx}, _handler(acul::move(handler)), _future(_promise.get_future())
         {
         }
 
@@ -61,7 +66,7 @@ namespace acul::task
          */
         virtual void run() override
         {
-            if constexpr (std::is_void<T>::value)
+            if constexpr (is_void<T>::value)
             {
                 _handler();
                 _promise.set_value();
@@ -82,7 +87,7 @@ namespace acul::task
          * @tparam R The type of the result (default is T).
          * @return The result of the task.
          */
-        template <typename R = T, typename = std::enable_if_t<!std::is_void_v<R>, R>>
+        template <typename R = T, typename = enable_if_t<!acul::is_void_v<R>, R>>
         R get()
         {
             if (_ctx && _ctx->is_group_execution_cancelled()) return R();
@@ -92,22 +97,22 @@ namespace acul::task
     private:
         oneapi::tbb::task_group_context *_ctx;
         unique_function<T()> _handler;
-        std::promise<T> _promise;
-        std::shared_future<T> _future;
+        promise<T> _promise;
+        shared_future<T> _future;
     };
 
     template <typename F>
     auto add_task(F &&task)
     {
-        if constexpr (std::is_invocable<F>::value)
+        if constexpr (acul::is_invocable<F>::value)
         {
-            using R = std::invoke_result_t<F>;
-            auto ptr = make_shared<acul::task::task<R>>(std::forward<F>(task));
+            using R = acul::invoke_result_t<F>;
+            auto ptr = make_atomic_shared<acul::task::task<R>>(acul::forward<F>(task));
             return ptr;
         }
         else
         {
-            auto ptr = std::forward<F>(task);
+            atomic_shared_ptr<typename acul::decay_t<F>::element_type> ptr = acul::forward<F>(task);
             return ptr;
         }
     }
@@ -140,7 +145,7 @@ namespace acul::task
         template <typename F>
         inline auto dispatch(F &&task)
         {
-            auto ptr = add_task(std::forward<F>(task));
+            auto ptr = add_task(acul::forward<F>(task));
             _group.run([ptr]() { ptr->run(); });
             return ptr;
         }
@@ -159,7 +164,7 @@ namespace acul::task
     public:
         virtual ~service_base() = default;
 
-        virtual std::chrono::steady_clock::time_point dispatch() = 0;
+        virtual chrono::steady_clock::time_point dispatch() = 0;
 
         virtual void await(bool force = false) = 0;
 
@@ -174,15 +179,15 @@ namespace acul::task
     public:
         void run()
         {
-            std::lock_guard<std::mutex> lock(_mutex);
+            lock_guard<mutex> lock(_mutex);
             _running = true;
-            _thread = std::thread(&service_dispatch::worker_thread, this);
+            _thread = thread(&service_dispatch::worker_thread, this);
         }
 
         ~service_dispatch()
         {
             {
-                std::unique_lock<std::mutex> lock(_mutex);
+                unique_lock<mutex> lock(_mutex);
                 _running = false;
                 _cv.notify_all();
             }
@@ -192,7 +197,7 @@ namespace acul::task
 
         void register_service(service_base *service)
         {
-            std::lock_guard<std::mutex> lock(_mutex);
+            lock_guard<mutex> lock(_mutex);
             service->_sd = this;
             _services.push_back(service);
             _notified = true;
@@ -201,9 +206,9 @@ namespace acul::task
 
     public:
         bool _running{false};
-        std::thread _thread;
-        std::mutex _mutex;
-        std::condition_variable _cv;
+        thread _thread;
+        mutex _mutex;
+        condition_variable _cv;
         vector<service_base *> _services;
         bool _notified{false};
 
@@ -214,7 +219,7 @@ namespace acul::task
 
     inline void service_base::notify()
     {
-        std::lock_guard<std::mutex> lock(_sd->_mutex);
+        lock_guard<mutex> lock(_sd->_mutex);
         _sd->_notified = true;
         _sd->_cv.notify_one();
     }
@@ -222,32 +227,32 @@ namespace acul::task
     class ACUL_CLASS_EXPORT shedule_service final : public service_base
     {
     public:
-        ACUL_EXPORT virtual std::chrono::steady_clock::time_point dispatch() override;
+        ACUL_EXPORT virtual chrono::steady_clock::time_point dispatch() override;
 
         template <typename F>
-        void add_task(F &&task, std::chrono::steady_clock::time_point time)
+        void add_task(F &&task, chrono::steady_clock::time_point time)
         {
-            _tasks.push({acul::task::add_task(std::forward<F>(task)), time});
+            _tasks.push({acul::task::add_task(acul::forward<F>(task)), time});
             notify();
         }
 
         virtual void await(bool force = false) override
         {
             if (force) _tasks.clear();
-            while (!_tasks.empty() || _busy.load(std::memory_order_acquire)) std::this_thread::yield();
+            while (!_tasks.empty() || _busy.load(memory_order_acquire)) this_thread::yield();
         }
 
     private:
         struct timed_task
         {
-            shared_ptr<task_base> task;
-            std::chrono::steady_clock::time_point time;
+            atomic_shared_ptr<task_base> task;
+            chrono::steady_clock::time_point time;
 
             bool operator<(const timed_task &other) const { return time > other.time; }
         };
 
         oneapi::tbb::concurrent_priority_queue<timed_task> _tasks;
-        std::atomic<bool> _busy{false};
+        atomic<bool> _busy{false};
     };
 
     inline int get_thread_id()

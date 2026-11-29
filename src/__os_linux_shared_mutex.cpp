@@ -1,3 +1,4 @@
+#include <acul/thread.hpp>
 #include <acul/shared_mutex.hpp>
 #include <atomic>
 #include <linux/futex.h>
@@ -7,7 +8,7 @@
 
 namespace acul
 {
-    int futex_wait(std::atomic<int> *addr, int expected)
+    int futex_wait(acul::atomic<int> *addr, int expected)
     {
         while (true)
         {
@@ -23,19 +24,19 @@ namespace acul
         }
     }
 
-    int futex_wake(std::atomic<int> *addr, int count)
+    int futex_wake(acul::atomic<int> *addr, int count)
     {
         return syscall(SYS_futex, reinterpret_cast<int *>(addr), FUTEX_WAKE, count, nullptr, nullptr, 0);
     }
 
-    std::atomic<size_t> g_idx_hint{0};
+    acul::atomic<size_t> g_idx_hint{0};
 
     void shared_mutex::lock_shared()
     {
         entry_lock &lock = _el[get_thread_idx()];
         while (true)
         {
-            int current_rw_lock = lock.wr_lock.load(std::memory_order_acquire);
+            int current_rw_lock = lock.wr_lock.load(acul::memory_order_acquire);
 
             if (current_rw_lock & entry_lock::W_MASK)
             {
@@ -43,8 +44,8 @@ namespace acul
                 continue;
             }
 
-            if (lock.wr_lock.compare_exchange_weak(current_rw_lock, current_rw_lock + 1, std::memory_order_acq_rel,
-                                                   std::memory_order_acquire))
+            if (lock.wr_lock.compare_exchange_weak(current_rw_lock, current_rw_lock + 1, acul::memory_order_acq_rel,
+                                                   acul::memory_order_acquire))
                 break;
         }
     }
@@ -54,9 +55,9 @@ namespace acul
         int cur_rw_lock;
         while (true)
         {
-            cur_rw_lock = _el[get_thread_idx()].wr_lock.load(std::memory_order_acquire);
+            cur_rw_lock = _el[get_thread_idx()].wr_lock.load(acul::memory_order_acquire);
             if (_el[get_thread_idx()].wr_lock.compare_exchange_weak(cur_rw_lock, cur_rw_lock - 1,
-                                                                    std::memory_order_acq_rel))
+                                                                    acul::memory_order_acq_rel))
             {
                 futex_wake(&_el[get_thread_idx()].wr_lock, INT32_MAX);
                 break;
@@ -73,7 +74,7 @@ namespace acul
 
             while (true)
             {
-                current_rw_lock = lock.wr_lock.load(std::memory_order_acquire);
+                current_rw_lock = lock.wr_lock.load(acul::memory_order_acquire);
 
                 if (current_rw_lock != 0)
                 {
@@ -81,7 +82,7 @@ namespace acul
                     continue;
                 }
 
-                if (lock.wr_lock.compare_exchange_weak(current_rw_lock, entry_lock::W_MASK, std::memory_order_acq_rel))
+                if (lock.wr_lock.compare_exchange_weak(current_rw_lock, entry_lock::W_MASK, acul::memory_order_acq_rel))
                     break;
             }
         }
@@ -94,10 +95,10 @@ namespace acul
             entry_lock &lock = _el[i];
             while (true)
             {
-                int current = lock.wr_lock.load(std::memory_order_acquire);
+                int current = lock.wr_lock.load(acul::memory_order_acquire);
 
-                if (lock.wr_lock.compare_exchange_weak(current, 0, std::memory_order_acq_rel,
-                                                       std::memory_order_acquire))
+                if (lock.wr_lock.compare_exchange_weak(current, 0, acul::memory_order_acq_rel,
+                                                       acul::memory_order_acquire))
                 {
                     futex_wake(&lock.wr_lock, INT32_MAX);
                     break;

@@ -1,7 +1,7 @@
 #pragma once
 
-#include <type_traits>
 #include "scalars.hpp"
+#include "type_traits.hpp"
 
 namespace acul
 {
@@ -15,7 +15,7 @@ namespace acul
 
         point(T x, T y) : x(x), y(y) {}
 
-        template <typename U, typename = std::enable_if_t<std::is_convertible<U, T>::value>>
+        template <typename U, typename = enable_if_t<is_convertible<U, T>::value>>
         point(const point<U> &other) : x(static_cast<T>(other.x)), y(static_cast<T>(other.y))
         {
         }

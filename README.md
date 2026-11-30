@@ -55,7 +55,6 @@ These are system libraries that must be available at build time:
 
 - [OneAPI TBB](https://github.com/oneapi-src/oneTBB) — required
 - [zstd](https://github.com/facebook/zstd) — optional, enables compressed buffers
-- [gettext (intl)](https://www.gnu.org/software/gettext/) — optional, enables locale-aware messages and internationalization
 
 ### Bundled submodules
 The following dependencies are included as git submodules and must be checked out when cloning:

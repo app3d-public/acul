@@ -59,7 +59,7 @@ namespace acul
         template <typename Float, acul::enable_if_t<acul::is_floating_point_v<Float>, int> = 0>
         basic_stringstream &operator<<(Float num)
         {
-            char buf[num_to_strbuf_size<Float>()];
+            char buf[32]; // Enough for the formatted float or double, including exponent and terminator.
             int len = to_string(num, buf, sizeof(buf), 0);
             if (len != 0) _data.append(buf, len);
             return *this;

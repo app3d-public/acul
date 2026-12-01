@@ -30,7 +30,6 @@ namespace acul::math
     using std::exp;
     using std::exp2;
     using std::expm1;
-    using std::fabs;
     using std::fma;
     using std::frexp;
     using std::isinf;

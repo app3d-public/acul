@@ -49,6 +49,7 @@ namespace acul
     ACUL_EXPORT int to_string(unsigned long value, char *buffer);
     ACUL_EXPORT int to_string(long long value, char *buffer);
     ACUL_EXPORT int to_string(unsigned long long value, char *buffer);
+    // Zero selects round-trip significant digits; 1..9 select fixed fractional digits.
     ACUL_EXPORT int to_string(f32 value, char *buffer, size_t buffer_size, int precision);
     ACUL_EXPORT int to_string(f64 value, char *buffer, size_t buffer_size, int precision);
 

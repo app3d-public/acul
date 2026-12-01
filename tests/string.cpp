@@ -81,6 +81,11 @@ void test_sstream()
 {
     {
         acul::stringstream ss;
+        ss << 0.6f << ' ' << -0.8f << ' ' << 1.0000000000000002 << ' ' << 1e-20f;
+        assert(ss.str() == "0.6 -0.8 1.0000000000000002 1e-20");
+    }
+    {
+        acul::stringstream ss;
         ss << "Hello" << " " << 123 << '1';
         assert(ss.str() == "Hello 1231");
 
@@ -223,6 +228,11 @@ void test_utils()
     assert(guarded_size == 11 && guarded[0] == '#' && guarded[12] == '#');
 
     char decimal_buffer[64];
+    assert(acul::to_string(-0.0, decimal_buffer, sizeof(decimal_buffer), 0) == 2);
+    assert(strcmp(decimal_buffer, "-0") == 0);
+    assert(acul::to_string(0.125, decimal_buffer, 5, 0) == 0);
+    assert(acul::to_string(0.125, decimal_buffer, 6, 0) == 5);
+    assert(strcmp(decimal_buffer, "0.125") == 0);
     int decimal_size = acul::to_string(350.65f, decimal_buffer, sizeof(decimal_buffer), 5);
     assert(acul::string(decimal_buffer, decimal_size) == "350.64999");
     decimal_size = acul::to_string(350.65, decimal_buffer, sizeof(decimal_buffer), 5);

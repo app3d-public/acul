@@ -2,6 +2,7 @@
 #include <acul/string/utils.hpp>
 #include <acul/type_traits.hpp>
 #include <cassert>
+#include "decimal.hpp"
 
 #ifdef _WIN32
     #include <winnls.h>
@@ -167,7 +168,9 @@ namespace acul
     {
         assert(buffer != nullptr && "buffer must not be null");
         assert(precision >= 0 && precision <= 9 && "precision must be between 0 and 9");
-        if (buffer_size < 2 || !acul::math::isfinite(value)) return 0;
+        if (!buffer || buffer_size < 2) return 0;
+        if (precision == 0) return decimal::round_trip(value, buffer, buffer_size);
+        if (!acul::math::isfinite(value)) return 0;
 
         char *ptr = buffer;
         char *end = buffer + buffer_size;
@@ -181,7 +184,7 @@ namespace acul
             value = -value;
         }
 
-        if (static_cast<long double>(value) > static_cast<long double>(UINT64_MAX)) return 0;
+        if (value >= static_cast<T>(0x1p64)) return 0;
 
         static constexpr u64 powers_of_10[] = {1ULL,           10ULL,           100ULL,       1'000ULL,
                                                10'000ULL,      100'000ULL,      1'000'000ULL, 10'000'000ULL,
@@ -193,41 +196,26 @@ namespace acul
         T fraction = value - static_cast<T>(integer);
         u64 fractional = static_cast<u64>(fraction * static_cast<T>(scale) + static_cast<T>(0.5));
 
-        if (fractional >= scale && precision != 0)
+        if (fractional >= scale)
         {
             fractional = 0;
             ++integer;
         }
-        else if (precision == 0 && fraction >= static_cast<T>(0.5)) ++integer;
 
-        // Integer part.
-        char reverse[32];
-        int digits = 0;
-
-        do
-        {
-            reverse[digits++] = static_cast<char>('0' + integer % 10);
-            integer /= 10;
-        } while (integer != 0);
-
-        if (static_cast<size_t>(end - ptr) < static_cast<size_t>(digits)) return 0;
-
-        while (digits != 0) *ptr++ = reverse[--digits];
-
-        if (precision == 0) return static_cast<int>(ptr - buffer);
+        char storage[20];
+        char *last = storage + sizeof(storage);
+        char *first = decimal::write_digits(integer, last);
+        if (end - ptr < last - first) return 0;
+        memcpy(ptr, first, last - first);
+        ptr += last - first;
         if (static_cast<size_t>(end - ptr) < static_cast<size_t>(precision + 1)) return 0;
         *ptr++ = '.';
 
-        char *fraction_begin = ptr;
+        first = decimal::write_digits(fractional, last);
+        const size_t leading_zeros = precision - (last - first);
+        memset(ptr, '0', leading_zeros);
+        memcpy(ptr + leading_zeros, first, last - first);
         ptr += precision;
-
-        for (int i = 0; i < precision; ++i)
-        {
-            *--ptr = static_cast<char>('0' + fractional % 10);
-            fractional /= 10;
-        }
-
-        ptr = fraction_begin + precision;
         return static_cast<int>(ptr - buffer);
     }
 
